@@ -65,10 +65,10 @@ export function countByStatus(states: Map<number, NodeState>): Record<number, nu
  * 맵 노드 이름 아래 한마디 — "대기 6번째" / "빌드 중 3분" / "성공" …
  * 지금 보는 연쇄와 상관없는 노드는 영향 수("다시 빌드 17"), 그것도 없으면 빈 글.
  */
-export function nodeCaption(state: NodeState | undefined, rebuildCount: number, nowMs: number): string {
-  if (!state) return rebuildCount > 0 ? `다시 빌드 ${rebuildCount}` : "";
+export function nodeCaption(state: NodeState | undefined, rebuildCount: number, nowMs: number, origin = false): string {
+  if (!state) return origin ? "릴리스" : rebuildCount > 0 ? `다시 빌드 ${rebuildCount}` : "";
   const { job, order } = state;
-  if (job.status === JobStatus.WAITING) return order !== undefined ? `대기 ${order}` : "대기";
+  if (job.status === JobStatus.WAITING) return order === 1 ? "다음" : order !== undefined ? `대기 ${order}` : "대기";
   if (job.status === JobStatus.BUILDING) {
     const t = parseKst(job.started_at ?? job.created_at);
     if (t === null) return "빌드 중";

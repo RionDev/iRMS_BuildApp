@@ -234,7 +234,6 @@ describe("연쇄 빌드 — 관계 맵", () => {
     );
     vi.mocked(svc.listRunJobs).mockResolvedValue(page([job({ id: 1 }), job({ id: 2, project_id: 101, project_name: "execlens", status: 2 })]));
     renderPage();
-    expect(await screen.findByText(/^지금 진행 중인 연쇄 빌드$/)).toBeInTheDocument();
     await waitFor(async () => expect(await node("isalens")).toHaveAccessibleName("isalens · STATIC · 성공"));
     expect(await node("execlens")).toHaveAccessibleName("execlens · STATIC · 빌드 중");
     expect(await node("npsvc")).toHaveAccessibleName("npsvc · EXECUTABLE · 대기 1번째");
@@ -259,7 +258,7 @@ describe("연쇄 빌드 — 관계 맵", () => {
     expect(counts.getByText("대기")).toBeInTheDocument();
     expect(counts.getByText("성공")).toBeInTheDocument();
     expect(within(screen.getByLabelText("범례")).getByText(/DYNAMIC 연결/)).toBeInTheDocument();
-    expect(within(await node("npsvc")).getByText("대기 1")).toBeInTheDocument();
+    expect(within(await node("npsvc")).getByText("다음")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "선택 해제" })).not.toBeInTheDocument();
   });
 
@@ -300,14 +299,15 @@ describe("연쇄 빌드 — 관계 맵", () => {
   it("기록 줄을 누르면 그 릴리스의 결과로 칠하고, '지금 상태로' 로 돌아온다 (펼침은 ▶ 따로)", async () => {
     renderPage();
     fireEvent.click((await screen.findAllByText("12-08 10:00"))[0]);
-    expect(await screen.findByText("12-08 10:00 base 릴리스")).toBeInTheDocument();
+    expect(await screen.findByText("12-08 10:00 base 릴리스 보는 중")).toBeInTheDocument();
     await waitFor(async () => expect(await node("execlens")).toHaveAccessibleName("execlens · STATIC · 실패"));
     expect(await node("isalens")).toHaveAccessibleName("isalens · STATIC · 성공");
     expect(await node("base")).toHaveAccessibleName("base · STATIC · 원인(릴리스된 프로젝트)");
     // 줄을 눌러도 펼쳐지지는 않는다
     expect(screen.queryByRole("table", { name: /다시 빌드된 프로젝트/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "지금 상태로" }));
-    expect(await screen.findByText(/^지금 진행 중인 연쇄 빌드$/)).toBeInTheDocument();
+    // 지금 상태로 돌아오면 맵 위 제목 줄은 사라진다 (위 상태 줄이 이미 말한다)
+    await waitFor(() => expect(screen.queryByText(/보는 중$/)).not.toBeInTheDocument());
     expect(await node("execlens")).toHaveAccessibleName("execlens · STATIC");
   });
 

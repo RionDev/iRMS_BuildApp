@@ -73,6 +73,7 @@ describe("nodeCaption — 노드 이름 아래 한마디", () => {
   const now = Date.UTC(2026, 11, 8, 1, 3, 30); // KST 10:03:30
   it("대기는 순번, 빌드 중은 얼마나 됐는지, 끝난 것은 결과", () => {
     expect(nodeCaption({ job: job(1, 10, 1), order: 6 }, 3, now)).toBe("대기 6");
+    expect(nodeCaption({ job: job(1, 10, 1), order: 1 }, 3, now)).toBe("다음");
     expect(nodeCaption({ job: { ...job(1, 10, 2), started_at: "2026-12-08 10:00:00" } }, 3, now)).toBe("빌드 중 3분");
     expect(nodeCaption({ job: { ...job(1, 10, 2), started_at: "2026-12-08 08:01:00" } }, 3, now)).toBe("빌드 중 2시간 2분");
     expect(nodeCaption({ job: job(1, 10, 3) }, 3, now)).toBe("성공");
@@ -82,5 +83,7 @@ describe("nodeCaption — 노드 이름 아래 한마디", () => {
   it("연쇄와 상관없는 노드는 영향 수, 없으면 빈 글", () => {
     expect(nodeCaption(undefined, 17, now)).toBe("다시 빌드 17");
     expect(nodeCaption(undefined, 0, now)).toBe("");
+    // 연쇄를 시작시킨 프로젝트
+    expect(nodeCaption(undefined, 17, now, true)).toBe("릴리스");
   });
 });

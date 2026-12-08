@@ -62,7 +62,7 @@ function RefList({
               {ordered && (
                 <span style={{ color: c.textMuted, fontSize: theme.fontSize.xs, fontVariantNumeric: "tabular-nums", minWidth: "14px", textAlign: "right" }}>{i + 1}</span>
               )}
-              <TypeGlyph type={r.project_type} color={r.project_type === 2 ? c.warning : undefined} size={9} />
+              <TypeGlyph type={r.project_type} size={9} />
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{refName(r)}</span>
             </button>
           </li>

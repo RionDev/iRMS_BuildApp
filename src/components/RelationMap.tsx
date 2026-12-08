@@ -30,17 +30,21 @@ const STYLE = `
 .rm-capq { display: none; }
 .rm-node.rm-hov .rm-capq { display: inline; }
 .rm-node.rm-hov .rm-name { fill: var(--rm-text); fill-opacity: 1; }
-.rm-view[data-hover] .rm-node { opacity: 0.3; }
+.rm-view[data-hover] .rm-node { opacity: 0.42; }
 .rm-view[data-hover] .rm-node.rm-hi { opacity: 1; }
 .rm-view[data-hover] .rm-e { stroke-opacity: calc(var(--o) * 0.35); }
 .rm-view[data-hover] .rm-e.rm-hi { stroke-opacity: 0.85; stroke-width: calc(max(var(--w), 1.25) * var(--ns, 1) * 1px); }
+.rm-flow { stroke-dasharray: 0.1 9; animation: rm-flow 1.8s linear infinite; }
+@keyframes rm-flow { to { stroke-dashoffset: -18; } }
 .rm-pulse { animation: rm-pulse 2.2s ease-out infinite; transform-box: fill-box; transform-origin: center; will-change: transform, opacity; }
 @keyframes rm-pulse { 0% { transform: scale(0.7); opacity: 0.8; } 100% { transform: scale(1.9); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .rm-pulse { animation: none; opacity: 0; will-change: auto; } }
+@media (prefers-reduced-motion: reduce) { .rm-pulse { animation: none; opacity: 0; will-change: auto; } .rm-flow { animation: none; } }
 `;
 
 /** 겹쳐 놓은 도구 · 범례가 가리는 만큼 — 맞춤할 때 비켜 준다 */
-const INSET = { top: 48, right: 28, bottom: 76, left: 28 };
+const INSET = { top: 30, right: 14, bottom: 58, left: 14 };
+/** 대기 순번을 몇 단계 밝기로 나누나 */
+const WAIT_STEPS = 5;
 const DRAG_THRESHOLD = 4;
 /** 오른쪽 정보 패널 폭 (여백 포함) */
 const PANEL_W = 316;
@@ -53,6 +57,10 @@ interface Palette {
   /** 이 연쇄에 걸린 연결 — 청록 */
   accent: string;
   mapBg: string;
+  /** 대기 순번 단계별 색 — 앞(곧 돌 차례)일수록 선명하다 */
+  wait: string[];
+  /** 연쇄에 든 노드의 둘째 줄 글씨 */
+  caption: string;
   text: string;
   textMuted: string;
   warning: string;
@@ -65,7 +73,7 @@ interface Graph {
 }
 
 /** 노드 이름 아래 한마디. "빌드 중 N분" 만 시간이 흐르므로, 그 글자만 30초마다 스스로 다시 그린다 */
-function Caption({ state, rebuildCount }: { state: NodeState | undefined; rebuildCount: number }) {
+function Caption({ state, rebuildCount, origin }: { state: NodeState | undefined; rebuildCount: number; origin: boolean }) {
   const building = state?.job.status === JobStatus.BUILDING;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -74,7 +82,7 @@ function Caption({ state, rebuildCount }: { state: NodeState | undefined; rebuil
     const t = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(t);
   }, [building]);
-  return <>{nodeCaption(state, rebuildCount, now)}</>;
+  return <>{nodeCaption(state, rebuildCount, now, origin)}</>;
 }
 
 /**
@@ -147,13 +155,18 @@ const Scene = memo(function Scene({
   /** 칠할 연쇄가 있는가 — 없으면(쉬는 중) 모든 노드를 같은 차분한 색으로, 크기는 영향 그대로 보인다 */
   const chainShown = states.size > 0 || origins.size > 0;
   const strong = (id: number) => focus !== null && (id === focus.selectedId || focus.rebuild.has(id));
+  // 흐려져도 이름은 읽히게 하한을 둔다
   const nodeOpacity = (id: number) => {
-    if (matches !== null) return matches.has(id) ? 1 : 0.2;
+    if (matches !== null) return matches.has(id) ? 1 : 0.3;
     if (focus === null) return 1;
     if (strong(id)) return 1;
-    if (focus.related.has(id)) return 0.85;
-    return inChain(id) ? 0.5 : 0.3;
+    if (focus.related.has(id)) return 0.9;
+    return inChain(id) ? 0.55 : 0.42;
   };
+  // 대기 순번 → 밝기 단계. 앞 차례일수록 선명하게 (순서대로 번져 가는 모습이 맵에서 읽히게)
+  const waitTotal = useMemo(() => Math.max(0, ...[...states.values()].map((s) => s.order ?? 0)), [states]);
+  const waitColor = (order: number) => pal.wait[Math.min(WAIT_STEPS - 1, Math.floor(((order - 1) / Math.max(1, waitTotal)) * WAIT_STEPS))];
+  const buildingIds = useMemo(() => new Set([...states].filter(([, s]) => s.job.status === JobStatus.BUILDING).map(([id]) => id)), [states]);
 
   return (
     <>
@@ -178,8 +191,17 @@ const Scene = memo(function Scene({
             // 선은 배경처럼 조용하게: 기본은 아주 흐린 점선, 걸린 연결만 가는 청록 실선
             let stroke = e.dynamic ? pal.warning : chain ? pal.accent : pal.textMuted;
             let width = chain ? 1.15 : 1;
-            let opacity = e.dynamic ? 0.3 : chain ? 0.45 : 0.2;
+            // DYNAMIC 연결도 연쇄 밖이면 조용하게
+            let opacity = e.dynamic ? (inChain(e.from) && inChain(e.to) ? 0.34 : 0.2) : chain ? 0.45 : 0.2;
             let dash: string | undefined = e.dynamic ? "4 4" : chain ? undefined : "2 4";
+            // 지금 빌드 중인 노드로 들어오는 연결만 흐른다 (점선 모양은 CSS)
+            const flow = chain && buildingIds.has(e.to) && matches === null;
+            if (flow) {
+              stroke = pal.warning;
+              opacity = 0.9;
+              width = 2.4; // 둥근 끝 + 아주 짧은 선 = 흐르는 점 (DYNAMIC 점선과 헷갈리지 않게)
+              dash = undefined;
+            }
             if (matches !== null) opacity *= 0.4;
             else if (focus !== null) {
               if (rebuild) {
@@ -196,7 +218,7 @@ const Scene = memo(function Scene({
             return (
               <line
                 key={`${e.from}-${e.to}`}
-                className="rm-e"
+                className={flow ? "rm-e rm-flow" : "rm-e"}
                 data-from={e.from}
                 data-to={e.to}
                 data-kind={e.dynamic ? "dynamic" : chain ? "chain" : "dep"}
@@ -223,10 +245,11 @@ const Scene = memo(function Scene({
           const shape = PROJECT_TYPE_SHAPE[n.type]?.shape ?? "circle";
           const quiet = chainShown && !st && !origin; // 지금 연쇄와 상관없는 노드
           const r = quiet ? QUIET_R : n.r;
-          const color = meta ? pal.tone[meta.tone] : pal.textMuted;
+          const next = st?.order === 1;
+          const color = st?.order !== undefined ? waitColor(st.order) : meta ? pal.tone[meta.tone] : origin ? pal.text : pal.textMuted;
           // 한마디: 연쇄에 든 노드는 늘, 상관없는 노드는 올리거나(CSS) 골랐을 때만(영향 수)
-          const hasCaption = st !== undefined || n.rebuildCount > 0;
-          const hoverOnly = !st && !selected;
+          const hasCaption = st !== undefined || origin || n.rebuildCount > 0;
+          const hoverOnly = !st && !origin && !selected;
           const dim = quiet && !selected;
           const label = [
             n.name,
@@ -275,7 +298,8 @@ const Scene = memo(function Scene({
                 )}
                 {failed && <circle r={r + pad} fill="none" stroke={color} strokeWidth={1.2} strokeOpacity={0.85} />}
                 {origin && <circle r={r + pad} fill="none" stroke={pal.text} strokeWidth={1.25} strokeOpacity={0.9} />}
-                <circle className="rm-ring" r={r + pad + (origin || failed ? 3.5 : 0)} fill="none" stroke={pal.ring} strokeWidth={1.5} strokeOpacity={selected || matched ? 1 : 0} />
+                {next && <circle r={r + pad - 0.5} fill="none" stroke={color} strokeWidth={1.1} strokeOpacity={0.95} />}
+                <circle className="rm-ring" r={r + pad + (origin || failed || next ? 3.5 : 0)} fill="none" stroke={pal.ring} strokeWidth={1.5} strokeOpacity={selected || matched ? 1 : 0} />
                 <Shape shape={shape} r={r} fill={pal.mapBg} />
                 <Shape
                   shape={shape}
@@ -290,17 +314,23 @@ const Scene = memo(function Scene({
                 <g style={{ pointerEvents: "none", paintOrder: "stroke" }} stroke={pal.mapBg} strokeWidth={2.5} strokeLinejoin="round" textAnchor="middle">
                   <text
                     className="rm-name"
-                    y={r + 13 + (shape === "diamond" ? 2 : 0)}
-                    fontSize={11}
+                    y={r + 14 + (shape === "diamond" ? 2 : 0)}
+                    fontSize={12}
                     fontWeight={600}
                     fill={dim ? pal.textMuted : pal.text}
-                    fillOpacity={dim ? 0.75 : meta || origin || selected ? 1 : 0.85}
+                    fillOpacity={dim ? 0.9 : meta || origin || selected ? 1 : 0.85}
                   >
                     {n.name}
                   </text>
                   {hasCaption && (
-                    <text className={hoverOnly ? "rm-capq" : undefined} y={r + 24 + (shape === "diamond" ? 2 : 0)} fontSize={9} fill={st && (building || failed) ? color : pal.textMuted}>
-                      <Caption state={st} rebuildCount={n.rebuildCount} />
+                    <text
+                      className={hoverOnly ? "rm-capq" : undefined}
+                      y={r + 26 + (shape === "diamond" ? 2 : 0)}
+                      fontSize={10}
+                      fontWeight={next ? 700 : 400}
+                      fill={st && (building || failed || next) ? color : st || origin ? pal.caption : pal.textMuted}
+                    >
+                      <Caption state={st} rebuildCount={n.rebuildCount} origin={origin} />
                     </text>
                   )}
                 </g>
@@ -348,7 +378,7 @@ export function RelationMap({
   onSelect: (id: number | null) => void;
   /** 상태별 개수 (오른쪽 위 요약 칩) */
   counts: Record<number, number>;
-  /** 왼쪽 위 — 무엇을 보고 있는지 */
+  /** 왼쪽 위 — 과거 연쇄를 볼 때 무엇을 보고 있는지 (지금 상태면 null — 위 상태 줄이 이미 말한다) */
   header: ReactNode;
   /** 오른쪽 위 — 찾기 칸 */
   tools: ReactNode;
@@ -369,6 +399,10 @@ export function RelationMap({
       },
       accent: isDarkMode ? mix(c.success, 55, c.primaryHover) : mix(c.success, 60, c.primary),
       mapBg: isDarkMode ? mix(c.pageBackground, 50, c.sidebarBackground) : mix(c.pageBackground, 70, c.surface),
+      wait: isDarkMode
+        ? [mix(c.primaryHover, 62, c.text), c.primaryHover, mix(c.primaryHover, 76, c.pageBackground), mix(c.primaryHover, 58, c.pageBackground), mix(c.primaryHover, 44, c.pageBackground)]
+        : [c.primaryHover, c.primary, mix(c.primary, 74, c.pageBackground), mix(c.primary, 56, c.pageBackground), mix(c.primary, 42, c.pageBackground)],
+      caption: mix(c.text, isDarkMode ? 45 : 55, c.textMuted),
       text: c.text,
       textMuted: c.textMuted,
       warning: c.warning,
@@ -590,7 +624,7 @@ export function RelationMap({
   const small = "11px";
   const chip: CSSProperties = { display: "inline-flex", alignItems: "center", gap: "4px", fontSize: small, whiteSpace: "nowrap", color: c.textMuted };
   const overlay: CSSProperties = { position: "absolute", zIndex: 2, color: c.text, fontSize: theme.fontSize.base };
-  const boxBg: CSSProperties = { background: mix(c.surface, 88, "transparent"), border: `1px solid ${c.border}`, borderRadius: theme.radius.md };
+  const boxBg: CSSProperties = { background: mix(c.surface, 80, "transparent"), border: `1px solid ${mix(c.border, 55, "transparent")}`, borderRadius: theme.radius.md };
   const mapButton: CSSProperties = { ...boxBg, padding: "4px 10px", color: c.textMuted, fontFamily: theme.fontFamily, fontSize: small, cursor: "pointer" };
   const sample = (shape: NodeShape, fill: string, extra: Omit<React.SVGProps<SVGElement>, "r"> = {}) => (
     <svg width="12" height="12" viewBox="-7 -7 14 14" aria-hidden>
@@ -617,7 +651,8 @@ export function RelationMap({
         minHeight: "560px",
         flexShrink: 0,
         overflow: "hidden",
-        background: mapBg,
+        // 가운데만 아주 살짝 밝게 — 깊이만 준다
+        background: `radial-gradient(ellipse 70% 65% at 50% 46%, ${mix(mapBg, 90, isDarkMode ? c.surface : c.surface)} 0%, ${mapBg} 100%)`,
         borderRadius: full ? 0 : theme.radius.lg,
         fontFamily: theme.fontFamily,
       }}
@@ -644,14 +679,14 @@ export function RelationMap({
       </svg>
 
       {/* 왼쪽 위: 무엇을 보고 있는지 */}
-      <div style={{ ...overlay, top: "12px", left: "16px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", maxWidth: "56%" }}>{header}</div>
+      {header && <div style={{ ...overlay, top: "10px", left: "14px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", maxWidth: "56%" }}>{header}</div>}
 
       {/* 오른쪽 위: 요약 숫자 · 찾기 */}
       <div style={{ ...overlay, top: "10px", right: "12px", display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", maxWidth: "42%" }}>
         <span aria-label="상태별 수" style={{ display: "inline-flex", gap: "10px", flexWrap: "wrap", justifyContent: "flex-end" }}>
           {legendStatuses.map((s) => (
             <span key={s} style={chip}>
-              <span aria-hidden style={{ width: "7px", height: "7px", borderRadius: "50%", background: toneColor[JOB_STATUS[s].tone] }} />
+              <span aria-hidden style={{ width: "7px", height: "7px", borderRadius: "50%", background: s === JobStatus.WAITING ? pal.wait[1] : toneColor[JOB_STATUS[s].tone] }} />
               {JOB_STATUS[s].label} <b style={{ fontWeight: 700, color: c.text }}>{counts[s]}</b>
             </span>
           ))}
@@ -670,20 +705,31 @@ export function RelationMap({
         style={{ ...overlay, ...boxBg, left: "12px", bottom: "12px", maxWidth: "calc(100% - 170px)", fontSize: small, color: c.textMuted, padding: "6px 10px", display: "flex", flexDirection: "column", gap: "4px" }}
       >
         {chainShown && (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "3px 12px" }}>
-            {legendStatuses.map((s) => (
-              <span key={s} style={legendItem}>
-                {sample("circle", toneColor[JOB_STATUS[s].tone])}
-                {JOB_STATUS[s].label}
-              </span>
-            ))}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px" }}>
+            {legendStatuses.map((s) =>
+              s === JobStatus.WAITING ? (
+                <span key={s} style={legendItem} title="대기 순번이 앞일수록(곧 돌 차례일수록) 선명합니다">
+                  <span aria-hidden style={{ display: "inline-flex", borderRadius: "3px", overflow: "hidden" }}>
+                    {pal.wait.map((w) => (
+                      <span key={w} style={{ width: "8px", height: "8px", background: w }} />
+                    ))}
+                  </span>
+                  대기 · 선명할수록 먼저
+                </span>
+              ) : (
+                <span key={s} style={legendItem}>
+                  {sample("circle", toneColor[JOB_STATUS[s].tone])}
+                  {JOB_STATUS[s].label}
+                </span>
+              ),
+            )}
             {origins.size > 0 && (
               <span style={legendItem}>
                 <svg width="12" height="12" viewBox="-7 -7 14 14" aria-hidden>
                   <circle r="3" fill={c.text} />
                   <circle r="6" fill="none" stroke={c.text} strokeWidth="1.2" />
                 </svg>
-                원인
+                릴리스(원인)
               </span>
             )}
             <span style={legendItem}>{sample("circle", c.textMuted, { fillOpacity: 0.16, stroke: c.textMuted, strokeDasharray: "2 2" })}해당 없음</span>
@@ -702,7 +748,7 @@ export function RelationMap({
               <circle cx="-5.5" r="2.2" fill={c.textMuted} />
               <circle cx="3" r="5" fill={c.textMuted} />
             </svg>
-            크기 = 영향
+            클수록 영향 큼
           </span>
           <span style={legendItem}>{line(c.textMuted, 0.6, "2 4")}의존</span>
           <span style={legendItem} title="의존 대상이 DYNAMIC — 이 연결로는 자동으로 다시 빌드되지 않습니다">

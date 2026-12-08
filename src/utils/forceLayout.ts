@@ -55,10 +55,10 @@ const GRAVITY = 0.01;
 const GRAVITY_Y = 2.4;
 /** 의존 깊이 한 단계의 가로 거리 — 의존이 없는 쪽이 왼쪽, 맨 위에서 쓰는 쪽이 오른쪽으로 흐르게 하는 약한 끌림 */
 const DEPTH_STEP = 118;
-const DEPTH_PULL = 0.03;
-/** 이름표: 노드 아래 두 줄 (이름 11px + 한마디 9px) */
-export const LABEL_H = 25;
-const LABEL_CHAR_W = 6.5;
+const DEPTH_PULL = 0.045;
+/** 이름표: 노드 아래 두 줄 (이름 12px + 한마디 10px) */
+export const LABEL_H = 28;
+const LABEL_CHAR_W = 7.1;
 const BOX_PAD = 12;
 
 /** 영향(다시 빌드되는 프로젝트 수) → 반지름 4단계 */
