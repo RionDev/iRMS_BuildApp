@@ -1,7 +1,8 @@
 import { useThemeStore } from "@common/stores/themeStore";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode, type RefObject } from "react";
-import { JOB_LEGEND_ORDER, JOB_STATUS, JobStatus, ORIGIN_LABEL, PROJECT_TYPE, PROJECT_TYPE_SHAPE, type NodeShape, type Tone } from "../constants";
+import { JOB_LEGEND_ORDER, JOB_STATUS, JobStatus, ORIGIN_LABEL, PROJECT_TYPE, PROJECT_TYPE_SHAPE, type NodeShape } from "../constants";
 import { nodeCaption, type NodeState } from "../utils/chain";
+import { mapPalette, type Palette } from "./mapColors";
 import { Shape } from "./TypeGlyph";
 import { fitView, layoutMap, structureKey, zoomAt, type MapEdge, type MapInput, type MapNode, type ViewTransform } from "../utils/forceLayout";
 
@@ -47,25 +48,10 @@ const INSET = { top: 30, right: 14, bottom: 58, left: 14 };
 const WAIT_STEPS = 5;
 const DRAG_THRESHOLD = 4;
 /** 오른쪽 정보 패널 폭 (여백 포함) */
-const PANEL_W = 316;
+const PANEL_W = 322;
 /** 연쇄와 상관없는 노드의 크기 (가장 작은 단계) */
 const QUIET_R = 6;
 const mix = (a: string, pct: number, b: string) => `color-mix(in srgb, ${a} ${pct}%, ${b})`;
-
-interface Palette {
-  tone: Record<Tone, string>;
-  /** 이 연쇄에 걸린 연결 — 청록 */
-  accent: string;
-  mapBg: string;
-  /** 대기 순번 단계별 색 — 앞(곧 돌 차례)일수록 선명하다 */
-  wait: string[];
-  /** 연쇄에 든 노드의 둘째 줄 글씨 */
-  caption: string;
-  text: string;
-  textMuted: string;
-  warning: string;
-  ring: string;
-}
 
 interface Graph {
   nodes: MapNode[];
@@ -367,6 +353,7 @@ export function RelationMap({
   header,
   tools,
   panel,
+  embedded = false,
 }: {
   projects: MapInput[];
   states: ReadonlyMap<number, NodeState>;
@@ -384,32 +371,12 @@ export function RelationMap({
   tools: ReactNode;
   /** 오른쪽에 겹쳐 뜨는 정보 패널 (없으면 null) */
   panel: ReactNode;
+  /** 다른 판(기록 레일) 옆에 붙여 쓴다 — 높이는 부모를 채우고 모서리를 둥글리지 않는다 */
+  embedded?: boolean;
 }) {
   const { theme, isDarkMode } = useThemeStore();
   const c = theme.colors;
-  // 테마 토큰만 섞어 쓴다. 어두운 바탕에서는 한 톤 밝게, 대기는 화면을 덮지 않게 차분한 파랑
-  const pal = useMemo<Palette>(
-    () => ({
-      tone: {
-        info: mix(c.primaryHover, isDarkMode ? 62 : 55, c.textMuted),
-        warning: c.warning,
-        success: isDarkMode ? mix(c.success, 78, c.text) : c.success,
-        danger: isDarkMode ? mix(c.danger, 80, c.text) : c.danger,
-        muted: c.textMuted,
-      },
-      accent: isDarkMode ? mix(c.success, 55, c.primaryHover) : mix(c.success, 60, c.primary),
-      mapBg: isDarkMode ? mix(c.pageBackground, 50, c.sidebarBackground) : mix(c.pageBackground, 70, c.surface),
-      wait: isDarkMode
-        ? [mix(c.primaryHover, 62, c.text), c.primaryHover, mix(c.primaryHover, 76, c.pageBackground), mix(c.primaryHover, 58, c.pageBackground), mix(c.primaryHover, 44, c.pageBackground)]
-        : [c.primaryHover, c.primary, mix(c.primary, 74, c.pageBackground), mix(c.primary, 56, c.pageBackground), mix(c.primary, 42, c.pageBackground)],
-      caption: mix(c.text, isDarkMode ? 45 : 55, c.textMuted),
-      text: c.text,
-      textMuted: c.textMuted,
-      warning: c.warning,
-      ring: c.primaryHover,
-    }),
-    [c, isDarkMode],
-  );
+  const pal = useMemo(() => mapPalette(c, isDarkMode), [c, isDarkMode]);
   const { tone: toneColor, accent, mapBg } = pal;
 
   // 상태 · 원인은 내용이 바뀔 때만 새 객체로 본다
@@ -647,13 +614,15 @@ export function RelationMap({
         position: full === "cover" ? "fixed" : "relative",
         inset: full === "cover" ? 0 : undefined,
         zIndex: full === "cover" ? 900 : undefined,
-        height: full ? "100vh" : "75vh",
-        minHeight: "560px",
-        flexShrink: 0,
+        height: full ? "100vh" : embedded ? "100%" : "75vh",
+        minHeight: embedded ? undefined : "560px",
+        flex: embedded && !full ? "1 1 0" : undefined,
+        minWidth: 0,
+        flexShrink: embedded ? undefined : 0,
         overflow: "hidden",
         // 가운데만 아주 살짝 밝게 — 깊이만 준다
         background: `radial-gradient(ellipse 70% 65% at 50% 46%, ${mix(mapBg, 90, isDarkMode ? c.surface : c.surface)} 0%, ${mapBg} 100%)`,
-        borderRadius: full ? 0 : theme.radius.lg,
+        borderRadius: full || embedded ? 0 : theme.radius.lg,
         fontFamily: theme.fontFamily,
       }}
     >
@@ -702,7 +671,7 @@ export function RelationMap({
       {/* 왼쪽 아래: 범례 — 색은 지금 보는 연쇄에 실제로 있는 상태만 */}
       <div
         aria-label="범례"
-        style={{ ...overlay, ...boxBg, left: "12px", bottom: "12px", maxWidth: "calc(100% - 170px)", fontSize: small, color: c.textMuted, padding: "6px 10px", display: "flex", flexDirection: "column", gap: "4px" }}
+        style={{ ...overlay, ...boxBg, left: "12px", bottom: "12px", maxWidth: panelOpen && W >= PANEL_W * 2 ? `calc(100% - ${PANEL_W + 24}px)` : "calc(100% - 170px)", fontSize: small, color: c.textMuted, padding: "6px 10px", display: "flex", flexDirection: "column", gap: "4px" }}
       >
         {chainShown && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px" }}>

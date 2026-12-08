@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CONTROL_MODE, DIFF_KIND, JOB_STATUS, PROJECT_TYPE } from "../constants";
 import type { Job, RunCounts } from "../types/build";
-import { canExpand, countsText, isActive, pollMs, runState } from "./runs";
+import { canExpand, countSegments, countsShort, countsText, isActive, pollMs, runSpan, runState } from "./runs";
 
 const counts = (o: Partial<RunCounts> = {}): RunCounts => ({
   waiting: 0,
@@ -94,5 +94,26 @@ describe("countsText", () => {
   });
   it("모두 0 이면 -", () => {
     expect(countsText(counts())).toBe("-");
+  });
+});
+
+describe("기록 목록 한 줄 — countSegments · countsShort · runSpan", () => {
+  it("결과 막대 조각은 0 이 아닌 상태만", () => {
+    expect(countSegments(counts({ success: 17, failed: 1 }))).toEqual([
+      { status: 3, count: 17 },
+      { status: 4, count: 1 },
+    ]);
+    expect(countSegments(counts())).toEqual([]);
+  });
+  it("짧은 요약은 둘까지, 실패는 있으면 꼭", () => {
+    expect(countsShort(counts({ success: 17, failed: 1 }))).toBe("17 성공 · 1 실패");
+    expect(countsShort(counts({ success: 3, failed: 1, skipped: 9 }))).toBe("3 성공 · 1 실패");
+    expect(countsShort(counts({ building: 1, waiting: 29, success: 2 }))).toBe("2 성공 · 1 빌드 중");
+    expect(countsShort(counts({ failed: 2 }))).toBe("2 실패");
+    expect(countsShort(counts())).toBe("-");
+  });
+  it("걸린 시간은 들어온 때부터 끝난 때까지, 안 끝났으면 진행 중", () => {
+    expect(runSpan({ created_at: "2026-12-07 05:31:00", done_at: "2026-12-07 07:12:00" })).toBe("1시간 41분");
+    expect(runSpan({ created_at: "2026-12-07 05:31:00", done_at: null })).toBe("진행 중");
   });
 });

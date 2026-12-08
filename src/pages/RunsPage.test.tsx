@@ -61,6 +61,9 @@ const proj = (id: number, name: string, type: number, deps: number[]): ProjectIt
 });
 const ref = (id: number, name: string, type = 1) => ({ project_id: id, project_name: name, project_type: type });
 const node = (name: string) => screen.findByRole("button", { name: new RegExp(`^${name} · `) });
+/** 기록 레일의 항목들 — [0] 은 늘 "지금" */
+const railItems = async () => within(await screen.findByRole("list", { name: "연쇄 빌드 기록" })).findAllByRole("button");
+const railItem = async (name: string) => (await railItems()).find((b) => b.textContent?.startsWith(name))!;
 
 beforeEach(() => {
   features.keys = ["view", "control"];
@@ -149,14 +152,35 @@ describe("연쇄 빌드 — 상태", () => {
   });
 });
 
-describe("연쇄 빌드 — 기록", () => {
-  it("정지 중에 들어온 릴리스는 '정지 중이라 건너뜀' 이고 펼칠 수 없다", async () => {
+describe("연쇄 빌드 — 기록 레일", () => {
+  it("맨 위는 '지금', 그 아래 지난 릴리스 — 결과 막대 · 짧은 요약 · 걸린 시간. 딸린 것이 없는 릴리스는 한 줄", async () => {
     renderPage();
-    expect(await screen.findByText("정지 중이라 건너뜀")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /zlib 릴리스 펼치기/ })).not.toBeInTheDocument();
+    const items = await railItems();
+    await waitFor(async () => expect(await railItems()).toHaveLength(3));
+    expect(items[0]).toHaveTextContent("지금");
+    expect(items[0]).toHaveTextContent("진행 중인 연쇄 빌드 없음");
+    expect(items[0]).toHaveAttribute("aria-current", "true");
+    const base = await railItem("base");
+    expect(base).toHaveTextContent("master");
+    expect(base).toHaveTextContent("12-08 10:00");
+    expect(base).toHaveTextContent("1 성공 · 1 실패");
+    expect(base).toHaveTextContent("9분");
+    expect(within(base).getByRole("img", { name: "결과: 성공 1, 실패 1" })).toBeInTheDocument();
+    const zlib = await railItem("zlib");
+    expect(zlib).toHaveTextContent("정지 중이라 건너뜀");
+    expect(within(zlib).queryByRole("img")).not.toBeInTheDocument();
   });
 
-  it("줄을 펼치면 다시 빌드된 프로젝트가, 실패한 줄의 '로그' 를 누르면 실패 로그가 나온다", async () => {
+  it("진행 중이면 '지금' 에 원인 · 빌드 중 · 대기 수", async () => {
+    vi.mocked(svc.getCurrent).mockResolvedValue(
+      current({ building: job({ status: 2, done_at: null }), waiting: [job({ id: 5, status: 1, project_id: 102, project_name: "npsvc" })] }),
+    );
+    renderPage();
+    await waitFor(async () => expect((await railItems())[0]).toHaveTextContent("base 릴리스 진행 중"));
+    expect((await railItems())[0]).toHaveTextContent("빌드 중 1 · 대기 1");
+  });
+
+  it("항목을 누르면 주소에 run 이 붙고 연쇄 요약이 뜬다. 실패 줄의 '로그 보기' 는 넓은 창으로 열린다", async () => {
     vi.mocked(svc.getJobLog).mockResolvedValue({
       kind: "pipeline",
       message: "master 파이프라인 실패",
@@ -170,20 +194,31 @@ describe("연쇄 빌드 — 기록", () => {
       ],
     });
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "base 릴리스 펼치기" }));
-    const jobs = within(await screen.findByRole("table", { name: /base 릴리스로 다시 빌드된 프로젝트/ }));
-    expect(jobs.getByText("execlens")).toBeInTheDocument();
+    fireEvent.click(await railItem("base"));
+    const jobs = within(await screen.findByRole("list", { name: "base 릴리스로 다시 빌드된 프로젝트" }));
     expect(svc.listRunJobs).toHaveBeenCalledWith(10);
-    fireEvent.click(screen.getByRole("button", { name: "로그" }));
-    expect(await screen.findByText("build-windows-x64")).toBeInTheDocument();
-    expect(screen.getByLabelText("build-windows-x64 로그 끝")).toHaveTextContent("error C2065");
-    expect(screen.getByText("로그가 지워졌습니다.")).toBeInTheDocument();
+    expect(jobs.getAllByRole("listitem").map((li) => li.textContent)).toEqual([expect.stringContaining("isalens"), expect.stringContaining("execlens")]);
+    expect(jobs.getByText("master 파이프라인 실패")).toBeInTheDocument();
+    expect(await railItem("base")).toHaveAttribute("aria-current", "true");
+
+    fireEvent.click(jobs.getByRole("button", { name: "execlens 로그 보기" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "execlens 실패 로그" }));
     expect(svc.getJobLog).toHaveBeenCalledWith(2);
+    expect(await dialog.findByLabelText("build-windows-x64 로그 끝")).toHaveTextContent("error C2065");
+    expect(dialog.getByText(/파이프라인 #901/)).toBeInTheDocument();
+    // 파이프라인의 실패 job 이 여럿이면 탭으로 골라 본다
+    fireEvent.click(dialog.getByRole("tab", { name: "qc-linux" }));
+    expect(dialog.getByText("로그가 지워졌습니다.")).toBeInTheDocument();
     // GitLab 링크는 두지 않는다
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    // Esc 로 닫힌다
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("AutoFlow 단계 실패는 받은 오류 내용을, GitLab 설정이 없으면 안내를 보인다", async () => {
+  it("로그 창: AutoFlow 단계 실패는 받은 오류 내용을, GitLab 설정이 없으면 안내를 보인다. 복사는 클립보드로", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     vi.mocked(svc.getJobLog).mockResolvedValue({
       kind: "autoflow",
       message: "머지 실패",
@@ -194,9 +229,12 @@ describe("연쇄 빌드 — 기록", () => {
       jobs: [],
     });
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "base 릴리스 펼치기" }));
-    fireEvent.click(await screen.findByRole("button", { name: "로그" }));
+    fireEvent.click(await railItem("base"));
+    fireEvent.click(await screen.findByRole("button", { name: "execlens 로그 보기" }));
     expect(await screen.findByLabelText("AutoFlow 오류 내용")).toHaveTextContent("merge request cannot be merged");
+    fireEvent.click(screen.getByRole("button", { name: "복사" }));
+    expect(writeText).toHaveBeenCalledWith("409 Conflict\nmerge request cannot be merged");
+    expect(await screen.findByText("복사했습니다")).toBeInTheDocument();
 
     vi.mocked(svc.getJobLog).mockResolvedValue({
       kind: "pipeline",
@@ -207,9 +245,37 @@ describe("연쇄 빌드 — 기록", () => {
       error: null,
       jobs: [],
     });
-    fireEvent.click(screen.getByRole("button", { name: "로그 닫기" }));
-    fireEvent.click(screen.getByRole("button", { name: "로그" }));
+    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    fireEvent.click(screen.getByRole("button", { name: "execlens 로그 보기" }));
     expect(await screen.findByText(/GitLab 설정이 없어/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "복사" })).toBeDisabled();
+  });
+
+  it("요약의 줄을 누르면 맵에서 그 프로젝트를 고르고, '← … 릴리스' 로 요약에 돌아온다. 요약은 닫을 수 있고 항목을 다시 누르면 열린다", async () => {
+    vi.mocked(svc.getProject).mockResolvedValue({ project: ref(101, "execlens"), dependencies: [], rebuild_order: [], not_rebuilt: [] });
+    renderPage();
+    fireEvent.click(await railItem("base"));
+    const jobs = within(await screen.findByRole("list", { name: "base 릴리스로 다시 빌드된 프로젝트" }));
+    fireEvent.click(jobs.getByRole("button", { name: /^2.*execlens/ }));
+    expect(await screen.findByRole("heading", { name: "execlens" })).toBeInTheDocument();
+    expect(await node("execlens")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "← base 릴리스" }));
+    expect(await screen.findByRole("heading", { name: "base 릴리스" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "요약 닫기" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "base 릴리스" })).not.toBeInTheDocument());
+    fireEvent.click(await railItem("base"));
+    expect(await screen.findByRole("heading", { name: "base 릴리스" })).toBeInTheDocument();
+  });
+
+  it("위/아래 화살표로 항목 사이를 옮긴다", async () => {
+    renderPage();
+    await waitFor(async () => expect(await railItems()).toHaveLength(3));
+    const items = await railItems();
+    items[0].focus();
+    fireEvent.keyDown(items[0], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(items[1], { key: "ArrowUp" });
+    expect(document.activeElement).toBe(items[0]);
   });
 
   it("거르기: 실패만 · 원인 프로젝트", async () => {
@@ -296,28 +362,34 @@ describe("연쇄 빌드 — 관계 맵", () => {
     await waitFor(() => expect(map.style.position).toBe("relative"));
   });
 
-  it("기록 줄을 누르면 그 릴리스의 결과로 칠하고, '지금 상태로' 로 돌아온다 (펼침은 ▶ 따로)", async () => {
+  it("기록 항목을 누르면 맵을 그 릴리스의 결과로 칠하고, '지금' 을 누르면 돌아온다", async () => {
     renderPage();
-    fireEvent.click((await screen.findAllByText("12-08 10:00"))[0]);
-    expect(await screen.findByText("12-08 10:00 base 릴리스 보는 중")).toBeInTheDocument();
+    fireEvent.click(await railItem("base"));
     await waitFor(async () => expect(await node("execlens")).toHaveAccessibleName("execlens · STATIC · 실패"));
     expect(await node("isalens")).toHaveAccessibleName("isalens · STATIC · 성공");
     expect(await node("base")).toHaveAccessibleName("base · STATIC · 원인(릴리스된 프로젝트)");
-    // 줄을 눌러도 펼쳐지지는 않는다
-    expect(screen.queryByRole("table", { name: /다시 빌드된 프로젝트/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "지금 상태로" }));
-    // 지금 상태로 돌아오면 맵 위 제목 줄은 사라진다 (위 상태 줄이 이미 말한다)
-    await waitFor(() => expect(screen.queryByText(/보는 중$/)).not.toBeInTheDocument());
-    expect(await node("execlens")).toHaveAccessibleName("execlens · STATIC");
+    fireEvent.click((await railItems())[0]);
+    await waitFor(async () => expect(await node("execlens")).toHaveAccessibleName("execlens · STATIC"));
+    expect((await railItems())[0]).toHaveAttribute("aria-current", "true");
   });
 
-  it("룰에 없는 프로젝트의 job 은 맵 아래에 따로 적는다", async () => {
+  it("주소의 run 으로 바로 그 연쇄를 본다 (목록의 다른 쪽에 있어도 job 만으로 칠한다)", async () => {
+    vi.mocked(svc.listRuns).mockResolvedValue(page([]));
+    renderPage("/runs?run=10");
+    await waitFor(async () => expect(await node("execlens")).toHaveAccessibleName("execlens · STATIC · 실패"));
+    expect(svc.listRunJobs).toHaveBeenCalledWith(10);
+    expect(await node("base")).toHaveAccessibleName("base · STATIC · 원인(릴리스된 프로젝트)");
+  });
+
+  it("룰에 없는 프로젝트의 job 은 요약 목록에 '맵에 없음' 으로 나오고 누를 수 없다", async () => {
     vi.mocked(svc.listRunJobs).mockResolvedValue(page([job({}), job({ id: 3, project_id: 555, project_name: "ptnbuild", status: 4 })]));
     renderPage();
-    fireEvent.click((await screen.findAllByText("12-08 10:00"))[0]);
-    const off = within(await screen.findByLabelText("맵에 없는 프로젝트"));
-    expect(off.getByText("ptnbuild")).toBeInTheDocument();
-    expect(off.getByText("실패")).toBeInTheDocument();
+    fireEvent.click(await railItem("base"));
+    const jobs = within(await screen.findByRole("list", { name: "base 릴리스로 다시 빌드된 프로젝트" }));
+    const row = jobs.getByRole("button", { name: /ptnbuild/ });
+    expect(row).toHaveTextContent("맵에 없음");
+    expect(row).toHaveTextContent("실패");
+    expect(row).toBeDisabled();
   });
 
   it("노드를 누르면 프로젝트 정보가 나오고, 패널의 이름을 누르면 그 노드를 고른다", async () => {
@@ -337,16 +409,22 @@ describe("연쇄 빌드 — 관계 맵", () => {
     await waitFor(() => expect(screen.queryByRole("heading", { name: "isalens" })).not.toBeInTheDocument());
   });
 
-  it("주소의 project 로 바로 고르고, 보고 있는 연쇄에서 그 프로젝트의 job · 로그를 보인다", async () => {
+  it("주소의 run · project 로 바로 고르고, 그 연쇄에서 그 프로젝트의 job 을 보이며 로그는 창으로 연다", async () => {
     vi.mocked(svc.getProject).mockResolvedValue({ project: ref(101, "execlens"), dependencies: [], rebuild_order: [], not_rebuilt: [] });
     vi.mocked(svc.getJobLog).mockResolvedValue({ kind: "none", message: null, error_detail: null, pipeline_id: null, available: true, error: null, jobs: [] });
-    renderPage("/runs?project=101");
+    renderPage("/runs?run=10&project=101");
     expect(await screen.findByRole("heading", { name: "execlens" })).toBeInTheDocument();
-    expect(screen.getByText("이 연쇄에 들어 있지 않습니다.")).toBeInTheDocument();
-    fireEvent.click((await screen.findAllByText("12-08 10:00"))[0]);
     expect(await screen.findByText("master 파이프라인 실패")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "로그 보기" }));
     await waitFor(() => expect(svc.getJobLog).toHaveBeenCalledWith(2));
+    expect(await screen.findByText("남아 있는 로그가 없습니다.")).toBeInTheDocument();
+  });
+
+  it("연쇄에 들지 않은 프로젝트를 고르면 그렇다고 말한다", async () => {
+    vi.mocked(svc.getProject).mockResolvedValue({ project: ref(101, "execlens"), dependencies: [], rebuild_order: [], not_rebuilt: [] });
+    renderPage("/runs?project=101");
+    expect(await screen.findByRole("heading", { name: "execlens" })).toBeInTheDocument();
+    expect(screen.getByText("이 연쇄에 들어 있지 않습니다.")).toBeInTheDocument();
   });
 
   it("이름을 입력하면 맞는 노드를 알려 주고 Enter 로 고른다. 노드는 키보드(Enter)로도 고른다", async () => {

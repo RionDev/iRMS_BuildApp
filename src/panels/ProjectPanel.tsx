@@ -1,5 +1,4 @@
 import { useThemeStore } from "@common/stores/themeStore";
-import { useEffect, useState } from "react";
 import { Card } from "../components/Card";
 import { Elapsed } from "../components/Elapsed";
 import { StatusBadge } from "../components/StatusBadge";
@@ -10,7 +9,6 @@ import type { Job, ProjectDetail, ProjectRef } from "../types/build";
 import type { NodeState } from "../utils/chain";
 import { refName } from "../utils/ruleDiff";
 import { durationText } from "../utils/time";
-import { JobLog } from "./JobLog";
 
 /** 프로젝트 이름 목록. 룰에 있는 프로젝트는 누르면 그 노드를 고른다. */
 function RefList({
@@ -72,12 +70,10 @@ function RefList({
   );
 }
 
-/** 지금 보고 있는 연쇄에서 이 프로젝트의 job */
-function JobInfo({ job, order }: { job: Job; order?: number }) {
+/** 지금 보고 있는 연쇄에서 이 프로젝트의 job. 로그는 여기 끼워 넣지 않고 넓은 창으로 연다 */
+function JobInfo({ job, order, onOpenLog }: { job: Job; order?: number; onOpenLog: (job: Job) => void }) {
   const { theme } = useThemeStore();
   const c = theme.colors;
-  const [logOpen, setLogOpen] = useState(false);
-  useEffect(() => setLogOpen(false), [job.id]);
   const muted = { color: c.textMuted, fontSize: theme.fontSize.sm };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -96,27 +92,23 @@ function JobInfo({ job, order }: { job: Job; order?: number }) {
       </div>
       {job.message && <span style={{ color: job.status === JobStatus.FAILED ? c.danger : c.textMuted }}>{job.message}</span>}
       {job.has_log && (
-        <>
-          <button
-            type="button"
-            aria-expanded={logOpen}
-            onClick={() => setLogOpen((v) => !v)}
-            style={{
-              alignSelf: "flex-start",
-              border: `1px solid ${c.borderStrong}`,
-              background: c.surface,
-              color: c.text,
-              borderRadius: theme.radius.sm,
-              padding: "2px 10px",
-              fontSize: theme.fontSize.sm,
-              fontFamily: theme.fontFamily,
-              cursor: "pointer",
-            }}
-          >
-            {logOpen ? "로그 닫기" : "로그 보기"}
-          </button>
-          {logOpen && <JobLog jobId={job.id} />}
-        </>
+        <button
+          type="button"
+          onClick={() => onOpenLog(job)}
+          style={{
+            alignSelf: "flex-start",
+            border: `1px solid ${c.borderStrong}`,
+            background: c.surface,
+            color: c.text,
+            borderRadius: theme.radius.sm,
+            padding: "2px 10px",
+            fontSize: theme.fontSize.sm,
+            fontFamily: theme.fontFamily,
+            cursor: "pointer",
+          }}
+        >
+          로그 보기
+        </button>
       )}
     </div>
   );
@@ -132,6 +124,9 @@ export function ProjectPanel({
   onPick,
   state,
   viewLabel,
+  backLabel,
+  onBack,
+  onOpenLog,
 }: {
   selectedId: number | null;
   detail: ProjectDetail | null;
@@ -143,6 +138,10 @@ export function ProjectPanel({
   state: NodeState | undefined;
   /** 무엇을 보고 있는지 ("지금 진행 중인 연쇄 빌드" / "12-07 05:31 execlens 릴리스") */
   viewLabel: string;
+  /** 연쇄 요약으로 되돌아가기 ("execlens 릴리스") — 볼 연쇄가 없으면 null */
+  backLabel: string | null;
+  onBack: () => void;
+  onOpenLog: (job: Job) => void;
 }) {
   const { theme } = useThemeStore();
   const c = theme.colors;
@@ -153,6 +152,16 @@ export function ProjectPanel({
 
   return (
     <Card guide="runs-project" style={{ opacity: loading && detail ? 0.75 : 1, maxHeight: "100%", overflowY: "auto", flexShrink: 1, padding: "10px 12px", gap: "6px", fontSize: theme.fontSize.sm }}>
+      {backLabel && (
+        <button
+          type="button"
+          onClick={onBack}
+          title="연쇄 요약으로 돌아가기"
+          style={{ alignSelf: "flex-start", border: "none", background: "none", color: c.textMuted, padding: 0, fontFamily: theme.fontFamily, fontSize: theme.fontSize.sm, cursor: "pointer" }}
+        >
+          ← {backLabel}
+        </button>
+      )}
       {error && (
         <span role="alert" style={{ color: c.danger }}>
           {error}
@@ -196,7 +205,7 @@ export function ProjectPanel({
           <RefList label="쓰는 것" refs={detail.dependencies} known={known} onPick={onPick} empty="의존하는 프로젝트가 없습니다." />
 
           <h4 style={h4}>{viewLabel}에서</h4>
-          {state ? <JobInfo job={state.job} order={state.order} /> : <span style={muted}>이 연쇄에 들어 있지 않습니다.</span>}
+          {state ? <JobInfo job={state.job} order={state.order} onOpenLog={onOpenLog} /> : <span style={muted}>이 연쇄에 들어 있지 않습니다.</span>}
         </>
       )}
     </Card>
