@@ -21,8 +21,8 @@ export function RunJobs({ run, tick }: { run: Run; /** 화면 자동 새로 고�
   const [openLogs, setOpenLogs] = useState<ReadonlySet<number>>(new Set());
 
   const load = useCallback(
-    (background: boolean) =>
-      listRunJobs(run.id, { background })
+    () =>
+      listRunJobs(run.id)
         .then((p) => {
           setJobs(p.items);
           setError(null);
@@ -31,7 +31,7 @@ export function RunJobs({ run, tick }: { run: Run; /** 화면 자동 새로 고�
     [run.id],
   );
   useEffect(() => {
-    void load(false);
+    void load();
   }, [load]);
 
   // 안 끝난 릴리스는 화면이 새로 고쳐질 때마다, 끝난 릴리스는 집계가 바뀐 때(마지막 job 이 끝난 순간)만 다시 읽는다.
@@ -42,7 +42,7 @@ export function RunJobs({ run, tick }: { run: Run; /** 화면 자동 새로 고�
   useEffect(() => {
     if (firstSig.current === sig) return;
     firstSig.current = sig;
-    void load(true);
+    void load();
   }, [sig, load]);
 
   const toggleLog = (id: number) =>

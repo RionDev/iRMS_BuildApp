@@ -18,8 +18,7 @@ const svg = (children: JSX.Element[]) => (
   </svg>
 );
 
-const runsIcon = svg([<polyline key="a" points="22 12 18 12 15 21 9 3 6 12 2 12" />]);
-const depsIcon = svg([
+const runsIcon = svg([
   <circle key="a" cx="18" cy="5" r="3" />,
   <circle key="b" cx="6" cy="12" r="3" />,
   <circle key="c" cx="18" cy="19" r="3" />,
@@ -32,14 +31,13 @@ const syncIcon = svg([
   <path key="c" d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />,
 ]);
 
-/** 왼쪽 메뉴. 조회(view) 권한으로 두 화면이 보이고, 룰 동기화는 rule_sync 가 있을 때만. */
+/** 왼쪽 메뉴. 연쇄 빌드는 조회(view) 권한으로, 룰 동기화는 rule_sync 가 있을 때만. */
 export function useBuildNavItems(): SidebarItem[] {
   const { can } = useFeatures(BUILD_APP);
   return useMemo(() => {
     const items: SidebarItem[] = [];
     if (can(BuildFeature.VIEW)) {
-      items.push({ label: "연쇄 빌드 현황", to: "/runs", icon: runsIcon });
-      items.push({ label: "의존 관계", to: "/deps", icon: depsIcon });
+      items.push({ label: "연쇄 빌드", to: "/runs", icon: runsIcon });
     }
     if (can(BuildFeature.RULE_SYNC)) items.push({ label: "룰 동기화", to: "/sync", icon: syncIcon });
     return items;

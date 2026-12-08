@@ -30,7 +30,7 @@ export const CONTROL_ACTION: Record<ControlModeValue, string> = {
 export const JobStatus = { WAITING: 1, BUILDING: 2, SUCCESS: 3, FAILED: 4, SKIPPED: 5, DROPPED: 6, CANCELLED: 7 } as const;
 
 export const JOB_STATUS: Record<number, StatusMeta> = {
-  1: { label: "대기", tone: "muted" },
+  1: { label: "대기", tone: "info" },
   2: { label: "빌드 중", tone: "warning" },
   3: { label: "성공", tone: "success" },
   4: { label: "실패", tone: "danger" },
@@ -48,6 +48,33 @@ export const JOB_STATUS_TITLE: Record<number, string> = {
   5: "아래쪽 프로젝트가 실패해서 대기열에서 빠짐",
   6: "대기 중에 사람이 그 프로젝트를 직접 릴리스함",
   7: "정지로 바꿔서 대기열에서 빠짐",
+};
+
+/**
+ * 그래프 노드에 색과 함께 찍는 표식 — 색만으로 구분하지 않게. 대기는 표식 대신 대기 순번 숫자를 찍는다.
+ */
+export const JOB_MARK: Record<number, string> = {
+  1: "·",
+  2: "▶",
+  3: "✓",
+  4: "✕",
+  5: "»",
+  6: "↷",
+  7: "⊘",
+};
+
+/** 범례에 보이는 순서 */
+export const JOB_LEGEND_ORDER = [2, 1, 3, 4, 5, 6, 7];
+
+/** 연쇄를 시작시킨(릴리스된) 프로젝트 표식 */
+export const ORIGIN_MARK = "★";
+export const ORIGIN_LABEL = "원인(릴리스된 프로젝트)";
+
+/** 그래프 노드의 유형 표식 — 색은 상태에 쓰므로 유형은 글자와 테두리 모양으로 가른다 */
+export const PROJECT_TYPE_MARK: Record<number, { letter: string; shape: string }> = {
+  1: { letter: "S", shape: "각진 실선" },
+  2: { letter: "D", shape: "둥근 점선" },
+  3: { letter: "E", shape: "왼쪽 굵은 띠" },
 };
 
 /** autoflow_trigger.result */
@@ -91,7 +118,7 @@ export const GROUP_LABEL: Record<string, string> = {
   "thirdparty-library": "Thirdparty",
 };
 
-/** 연쇄 빌드 현황 자동 새로 고침 — 빌드 중이거나 대기열이 있으면 10초, 아니면 30초 */
+/** 연쇄 빌드 화면 자동 새로 고침 — 빌드 중이거나 대기열이 있으면 10초, 아니면 30초 */
 export const POLL_ACTIVE_MS = 10_000;
 export const POLL_IDLE_MS = 30_000;
 

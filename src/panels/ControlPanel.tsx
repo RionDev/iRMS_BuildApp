@@ -1,7 +1,7 @@
 import { Button } from "@common/components/Button";
 import { useFeatures } from "@common/hooks/useFeatures";
 import { useThemeStore } from "@common/stores/themeStore";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Card } from "../components/Card";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { StatusBadge } from "../components/StatusBadge";
@@ -46,11 +46,14 @@ export function ControlPanel({
   control,
   waitingCount,
   onChanged,
+  children,
 }: {
   control: Control | null;
   waitingCount: number;
   /** 바꿨거나(성공) 그 사이 다른 사람이 바꿔서(409) 다시 읽어야 할 때 */
   onChanged: () => void;
+  /** 상태 줄 아래에 붙는 한 줄 (지금 빌드 중 · 대기 수) */
+  children?: ReactNode;
 }) {
   const { theme } = useThemeStore();
   const c = theme.colors;
@@ -101,6 +104,7 @@ export function ControlPanel({
           배포 신호는 계속 나갑니다.
         </span>
       )}
+      {children}
       {control && target !== null && (
         <ConfirmModal
           isOpen

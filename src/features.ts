@@ -6,7 +6,7 @@
 export const BUILD_APP = "/build";
 
 export const BuildFeature = {
-  /** 연쇄 빌드 조회 — 연쇄 빌드 현황 · 의존 관계 (처음 권한 Member~) */
+  /** 연쇄 빌드 조회 — 연쇄 빌드 화면(의존 그래프 · 기록) (처음 권한 Member~) */
   VIEW: "view",
   /** 의존 룰 동기화 — GitLab 과 비교 · 반영 (Lead~) */
   RULE_SYNC: "rule_sync",

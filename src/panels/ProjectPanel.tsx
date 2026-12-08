@@ -1,0 +1,203 @@
+import { useThemeStore } from "@common/stores/themeStore";
+import { useEffect, useState } from "react";
+import { Card } from "../components/Card";
+import { Elapsed } from "../components/Elapsed";
+import { StatusBadge } from "../components/StatusBadge";
+import { TypeBadge } from "../components/TypeBadge";
+import { JOB_STATUS, JOB_STATUS_TITLE, JobStatus } from "../constants";
+import type { Job, ProjectDetail, ProjectRef } from "../types/build";
+import type { NodeState } from "../utils/chain";
+import { refName } from "../utils/ruleDiff";
+import { durationText } from "../utils/time";
+import { JobLog } from "./JobLog";
+
+/** 프로젝트 이름 목록. 룰에 있는 프로젝트는 누르면 그 노드를 고른다. */
+function RefList({
+  label,
+  refs,
+  ordered = false,
+  known,
+  onPick,
+  empty,
+}: {
+  label: string;
+  refs: ProjectRef[];
+  /** 번호를 붙인다 (AutoFlow 가 도는 순서) */
+  ordered?: boolean;
+  known: ReadonlySet<number>;
+  onPick: (id: number) => void;
+  empty: string;
+}) {
+  const { theme } = useThemeStore();
+  const c = theme.colors;
+  if (refs.length === 0) return <span style={{ color: c.textMuted, fontSize: theme.fontSize.sm }}>{empty}</span>;
+  const Tag = ordered ? "ol" : "ul";
+  return (
+    <Tag aria-label={label} style={{ display: "flex", flexWrap: "wrap", gap: "5px", margin: 0, padding: 0, listStyle: "none" }}>
+      {refs.map((r, i) => {
+        const clickable = known.has(r.project_id);
+        return (
+          <li key={r.project_id}>
+            <button
+              type="button"
+              disabled={!clickable}
+              onClick={() => onPick(r.project_id)}
+              title={clickable ? `${refName(r)} 보기` : "룰에 없는 프로젝트 (STATIC 으로 봅니다)"}
+              style={{
+                display: "inline-flex",
+                gap: "5px",
+                alignItems: "center",
+                padding: "2px 8px",
+                border: `1px solid ${c.border}`,
+                borderRadius: theme.radius.sm,
+                background: c.surface,
+                color: clickable ? c.text : c.textMuted,
+                fontFamily: theme.fontFamily,
+                fontSize: theme.fontSize.base,
+                cursor: clickable ? "pointer" : "default",
+              }}
+            >
+              {ordered && <span style={{ color: c.textMuted, fontSize: theme.fontSize.sm, fontVariantNumeric: "tabular-nums" }}>{i + 1}</span>}
+              {refName(r)}
+              <TypeBadge type={r.project_type} />
+            </button>
+          </li>
+        );
+      })}
+    </Tag>
+  );
+}
+
+/** 지금 보고 있는 연쇄에서 이 프로젝트의 job */
+function JobInfo({ job, order }: { job: Job; order?: number }) {
+  const { theme } = useThemeStore();
+  const c = theme.colors;
+  const [logOpen, setLogOpen] = useState(false);
+  useEffect(() => setLogOpen(false), [job.id]);
+  const muted = { color: c.textMuted, fontSize: theme.fontSize.sm };
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+      <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+        <StatusBadge meta={JOB_STATUS[job.status]} title={JOB_STATUS_TITLE[job.status]} />
+        {order !== undefined && <span>대기 {order}번째</span>}
+        {job.version && <span style={{ fontFamily: "monospace" }}>{job.version}</span>}
+        {job.status === JobStatus.BUILDING ? (
+          <span>
+            <Elapsed since={job.started_at ?? job.created_at} /> 째
+          </span>
+        ) : (
+          job.started_at && job.done_at && <span>걸린 시간 {durationText(job.started_at, job.done_at)}</span>
+        )}
+        {job.trigger_project_name && <span style={muted}>원인 {job.trigger_project_name} 릴리스</span>}
+      </div>
+      {job.message && <span style={{ color: job.status === JobStatus.FAILED ? c.danger : c.textMuted }}>{job.message}</span>}
+      {job.has_log && (
+        <>
+          <button
+            type="button"
+            aria-expanded={logOpen}
+            onClick={() => setLogOpen((v) => !v)}
+            style={{
+              alignSelf: "flex-start",
+              border: `1px solid ${c.borderStrong}`,
+              background: c.surface,
+              color: c.text,
+              borderRadius: theme.radius.sm,
+              padding: "2px 10px",
+              fontSize: theme.fontSize.sm,
+              fontFamily: theme.fontFamily,
+              cursor: "pointer",
+            }}
+          >
+            {logOpen ? "로그 닫기" : "로그 보기"}
+          </button>
+          {logOpen && <JobLog jobId={job.id} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** 그래프 오른쪽 — 고른 프로젝트의 정보. */
+export function ProjectPanel({
+  selectedId,
+  detail,
+  loading,
+  error,
+  known,
+  onPick,
+  state,
+  viewLabel,
+}: {
+  selectedId: number | null;
+  detail: ProjectDetail | null;
+  loading: boolean;
+  error: string | null;
+  known: ReadonlySet<number>;
+  onPick: (id: number | null) => void;
+  /** 지금 보고 있는 연쇄에서 이 프로젝트의 상태 */
+  state: NodeState | undefined;
+  /** 무엇을 보고 있는지 ("지금 진행 중인 연쇄 빌드" / "12-07 05:31 execlens 릴리스") */
+  viewLabel: string;
+}) {
+  const { theme } = useThemeStore();
+  const c = theme.colors;
+  const muted = { color: c.textMuted, fontSize: theme.fontSize.sm };
+  const h4 = { margin: "6px 0 0", fontSize: theme.fontSize.base, fontWeight: 700 };
+
+  return (
+    <Card guide="runs-project" style={{ opacity: loading && detail ? 0.6 : 1, alignSelf: "stretch" }}>
+      {selectedId === null && (
+        <span style={{ color: c.textMuted, lineHeight: 1.7 }}>
+          그래프에서 프로젝트를 누르면 여기에 그 프로젝트가 릴리스될 때 다시 빌드되는 프로젝트(순서대로), 자동으로 다시 빌드되지 않는 프로젝트, 직접 쓰는 프로젝트가 나옵니다.
+        </span>
+      )}
+      {error && (
+        <span role="alert" style={{ color: c.danger }}>
+          {error}
+        </span>
+      )}
+      {selectedId !== null && !detail && !error && <span style={muted}>불러오는 중...</span>}
+      {detail && (
+        <>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+            <h2 style={{ margin: 0, fontSize: theme.fontSize.xxl }}>{refName(detail.project)}</h2>
+            <TypeBadge type={detail.project.project_type} />
+            <button
+              type="button"
+              aria-label="선택 해제"
+              title="선택 해제"
+              onClick={() => onPick(null)}
+              style={{ marginLeft: "auto", border: "none", background: "none", color: c.textMuted, cursor: "pointer", fontSize: theme.fontSize.lg, padding: "2px 4px" }}
+            >
+              ✕
+            </button>
+          </div>
+
+          <h4 style={h4}>
+            릴리스되면 다시 빌드 <span style={muted}>{detail.rebuild_order.length}개 · AutoFlow 가 번호 순서대로</span>
+          </h4>
+          <RefList label="릴리스되면 다시 빌드" refs={detail.rebuild_order} ordered known={known} onPick={onPick} empty="다시 빌드되는 프로젝트가 없습니다." />
+
+          <h4 style={h4}>
+            자동으로 다시 빌드되지 않음 <span style={muted}>{detail.not_rebuilt.length}개</span>
+          </h4>
+          {detail.not_rebuilt.length > 0 && (
+            <span style={{ color: c.warning, fontSize: theme.fontSize.sm }}>
+              DYNAMIC 연결을 거쳐 쓰는 프로젝트입니다. 인터페이스가 바뀌는 릴리스라면 직접 릴리스해야 합니다.
+            </span>
+          )}
+          <RefList label="자동으로 다시 빌드되지 않음" refs={detail.not_rebuilt} known={known} onPick={onPick} empty="해당하는 프로젝트가 없습니다." />
+
+          <h4 style={h4}>
+            쓰는 것 <span style={muted}>{detail.dependencies.length}개 · 직접 의존</span>
+          </h4>
+          <RefList label="쓰는 것" refs={detail.dependencies} known={known} onPick={onPick} empty="의존하는 프로젝트가 없습니다." />
+
+          <h4 style={h4}>{viewLabel}에서</h4>
+          {state ? <JobInfo job={state.job} order={state.order} /> : <span style={muted}>이 연쇄에 들어 있지 않습니다.</span>}
+        </>
+      )}
+    </Card>
+  );
+}
