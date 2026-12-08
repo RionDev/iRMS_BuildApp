@@ -5,7 +5,7 @@ import { ControlMode, JOB_STATUS, JobStatus } from "../constants";
 import type { CurrentRuns } from "../types/build";
 import { shortTime } from "../utils/time";
 
-/** 지금 빌드 중 1건(얼마나 됐는지) + 대기 N개 한 줄. 대기 순번은 그래프 노드가 보여 준다. */
+/** 지금 빌드 중 1건(얼마나 됐는지) + 대기 N개 한 줄. 대기 순번은 맵의 노드가 보여 준다. */
 export function QueuePanel({ current, error }: { current: CurrentRuns | null; error: string | null }) {
   const { theme } = useThemeStore();
   const c = theme.colors;
@@ -47,7 +47,7 @@ export function QueuePanel({ current, error }: { current: CurrentRuns | null; er
           <StatusBadge meta={JOB_STATUS[JobStatus.WAITING]} /> <b style={{ fontWeight: 700 }}>{waiting}개</b>
           <span style={muted}>
             {" "}
-            (순번은 그래프의 숫자){current?.control.mode === ControlMode.PAUSED && " — 일시중지 중이라 다시 켤 때까지 기다립니다"}
+            (순번은 맵의 숫자){current?.control.mode === ControlMode.PAUSED && " — 일시중지 중이라 다시 켤 때까지 기다립니다"}
           </span>
         </span>
       )}

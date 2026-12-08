@@ -10,9 +10,7 @@ import { useThemeStore } from "@common/stores/themeStore";
 import axios from "axios";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Card } from "../components/Card";
-import { DepGraph, type GraphFocus } from "../components/DepGraph";
-import { GraphLegend } from "../components/GraphLegend";
+import { RelationMap, type MapFocus } from "../components/RelationMap";
 import { PageShell } from "../components/PageShell";
 import { JOB_STATUS } from "../constants";
 import { StatusBadge } from "../components/StatusBadge";
@@ -34,19 +32,19 @@ const COLS = 6;
 const NOW_LABEL = "지금 진행 중인 연쇄 빌드";
 
 const RUNS_GUIDE: GuideConfig = {
-  id: "build/runs@2",
+  id: "build/runs@3",
   steps: [
     { target: "sidebar", title: "메뉴", body: "연쇄 빌드가 기본 화면이고, 권한이 있으면 룰 동기화가 보입니다." },
     { target: "runs-control", title: "연쇄 빌드 상태", body: "AutoFlow 연쇄 빌드가 동작 중인지, 일시중지나 정지인지 보여 줍니다. 마지막으로 누가 언제 왜 바꿨는지와, 지금 빌드 중인 프로젝트 · 대기 수도 여기 있습니다." },
     { target: "runs-control-buttons", title: "상태 바꾸기", body: "일시중지는 새 릴리스를 대기열에 쌓아 두고, 정지는 대기 중인 것을 취소하고 새 릴리스를 건너뜁니다. 어느 쪽이든 지금 빌드 중인 것은 끝까지 가고 배포 신호는 계속 나갑니다. 바꿀 때 이유를 적어야 합니다." },
-    { target: "runs-graph", title: "의존 그래프", body: "프로젝트와 의존 관계입니다. 왼쪽 프로젝트를 오른쪽 프로젝트가 씁니다. 노드 색과 표식이 연쇄 빌드 상태(빌드 중 · 대기 순번 · 성공 · 실패 …)이고, 진행 중이면 10초마다 저절로 바뀝니다. 점선은 자동으로 다시 빌드되지 않는 연결입니다." },
-    { target: "runs-search", title: "프로젝트 찾기", body: "이름을 입력하면 맞는 노드만 밝게 남고, Enter 를 누르면 첫 번째 것을 고릅니다." },
-    { target: "runs-project", title: "프로젝트 정보", body: "그래프에서 노드를 누르면 그 프로젝트가 릴리스될 때 다시 빌드되는 프로젝트(순서대로), 자동으로 다시 빌드되지 않는 프로젝트, 직접 쓰는 프로젝트가 나옵니다. 실패했으면 여기서 로그도 볼 수 있습니다." },
-    { target: "runs-table", title: "연쇄 빌드 기록", body: "한 줄이 릴리스 한 건입니다. 줄을 누르면 위 그래프가 그 릴리스의 결과로 칠해지고(\"지금 상태로\"로 돌아옴), 왼쪽 ▶ 를 누르면 다시 빌드된 프로젝트 목록과 실패 로그가 펼쳐집니다." },
+    { target: "runs-map", title: "의존 관계 맵", body: "점 하나가 프로젝트, 선이 의존입니다. 모양은 유형, 크기는 릴리스되면 다시 빌드되는 프로젝트 수, 색은 연쇄 빌드 상태(빌드 중 · 대기 순번 · 성공 · 실패 …)입니다. 끌어서 옮기고 휠로 확대하며, 진행 중이면 10초마다 색이 저절로 바뀝니다. 범례는 왼쪽 아래, 전체 화면(Full)은 오른쪽 아래에 있습니다." },
+    { target: "runs-search", title: "프로젝트 찾기", body: "이름을 입력하면 맞는 점만 밝게 남고, Enter 를 누르면 첫 번째 것을 고릅니다." },
+    { target: "runs-project", title: "프로젝트 정보", body: "릴리스되면 다시 빌드되는 프로젝트(순서대로), 자동으로 다시 빌드되지 않는 프로젝트, 직접 쓰는 프로젝트입니다. 실패했으면 여기서 로그도 볼 수 있습니다. 이름을 누르면 그 프로젝트로 넘어갑니다." },
+    { target: "runs-table", title: "연쇄 빌드 기록", body: "한 줄이 릴리스 한 건입니다. 줄을 누르면 위 맵이 그 릴리스의 결과로 칠해지고(\"지금 상태로\"로 돌아옴), 왼쪽 ▶ 를 누르면 다시 빌드된 프로젝트 목록과 실패 로그가 펼쳐집니다." },
   ],
 };
 
-/** 연쇄 빌드 — 상태 · 의존 그래프(+ 프로젝트 정보) · 기록. */
+/** 연쇄 빌드 — 상태 · 의존 관계 맵(+ 겹쳐 뜨는 프로젝트 정보) · 기록. */
 export function RunsPage() {
   const { theme } = useThemeStore();
   const c = theme.colors;
@@ -113,7 +111,7 @@ export function RunsPage() {
     };
   }, [interval, refreshAll]);
 
-  // ── 그래프: 룰(프로젝트 · 의존)은 한 번만 읽는다. 상태만 바뀌는 새로 고침에는 배치가 그대로다 ──
+  // ── 맵: 룰(프로젝트 · 의존)은 한 번만 읽는다. 상태만 바뀌는 새로 고침에는 배치가 그대로다 ──
   const [projects, setProjects] = useState<ProjectItem[] | null>(null);
   const [projectsError, setProjectsError] = useState<string | null>(null);
   useEffect(() => {
@@ -145,7 +143,7 @@ export function RunsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [triggerKey, tick]);
 
-  // 기록에서 고른 릴리스 — 그래프를 그 결과로 칠한다
+  // 기록에서 고른 릴리스 — 맵을 그 결과로 칠한다
   const [viewRun, setViewRun] = useState<Run | null>(null);
   const [viewJobs, setViewJobs] = useState<Job[] | null>(null);
   const [viewError, setViewError] = useState<string | null>(null);
@@ -178,11 +176,12 @@ export function RunsPage() {
     const names = new Set(activeTriggerNames(current));
     return new Set((projects ?? []).filter((p) => names.has(p.project_name)).map((p) => p.project_id));
   }, [viewRun, current, projects]);
-  // 룰에서 빠진 프로젝트의 job 은 그래프에 노드가 없다 — 그래프 아래에 따로 적는다
+  // 룰에서 빠진 프로젝트의 job 은 맵에 노드가 없다 — 맵 아래에 따로 적는다
   const offGraph = useMemo(
     () => (projects === null ? [] : [...states.values()].filter((st) => !known.has(st.job.project_id))),
     [states, known, projects],
   );
+  const originNames = viewRun ? [] : activeTriggerNames(current);
   const viewLabel = viewRun ? `${shortTime(viewRun.created_at)} ${viewRun.project_name} 릴리스` : NOW_LABEL;
 
   // ── 고른 프로젝트 (주소 ?project=<id>) ──
@@ -221,7 +220,7 @@ export function RunsPage() {
       alive = false;
     };
   }, [selectedId]);
-  const focus = useMemo<GraphFocus | null>(() => {
+  const focus = useMemo<MapFocus | null>(() => {
     if (selectedId === null) return null;
     const mine = detail?.project.project_id === selectedId ? detail : null;
     return {
@@ -231,7 +230,7 @@ export function RunsPage() {
     };
   }, [selectedId, detail]);
 
-  // ── 그래프 이름 검색 ──
+  // ── 맵 이름 검색 ──
   const [search, setSearch] = useState("");
   const matched = useMemo(() => (search.trim() === "" ? null : filterProjects(projects ?? [], search, undefined)), [projects, search]);
   const matches = useMemo(() => (matched === null ? null : new Set(matched.map((p) => p.project_id))), [matched]);
@@ -266,83 +265,98 @@ export function RunsPage() {
         <QueuePanel current={current} error={currentError} />
       </ControlPanel>
 
-      <div ref={graphRef} style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "flex-start" }}>
-        <Card guide="runs-graph" style={{ flex: "999 1 700px" }}>
-          <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
-            <b aria-live="polite" style={{ fontSize: theme.fontSize.lg, fontWeight: 700 }}>
-              {viewLabel}
-            </b>
-            {viewRun ? (
-              <>
-                <StatusBadge meta={runState(viewLatest ?? viewRun)} />
-                {canExpand(viewRun) && <span style={muted}>{countsText((viewLatest ?? viewRun).counts)}</span>}
-                <Button type="button" variant="secondary" onClick={() => setViewRun(null)} style={{ padding: "4px 12px" }}>
-                  지금 상태로
-                </Button>
-              </>
-            ) : (
-              <span style={muted}>{isActive(current) ? `${interval / 1000}초마다 새로 고침` : "진행 중인 것이 없습니다 — 아래 기록에서 줄을 누르면 그 결과를 볼 수 있습니다"}</span>
-            )}
-            <span style={{ marginLeft: "auto" }}>
-              <SearchInput
-                data-guide="runs-search"
-                aria-label="프로젝트 이름 찾기"
-                placeholder="프로젝트 찾기 (Enter 로 선택)"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && matched && matched.length > 0) {
-                    pick(matched[0].project_id);
-                    setSearch("");
-                  }
-                  if (e.key === "Escape") setSearch("");
-                }}
-                style={{ width: "210px", padding: "5px 8px" }}
-              />
-            </span>
-          </div>
-          {matched !== null && <span style={muted}>{matched.length > 0 ? `${matched.length}개 맞음 — Enter 를 누르면 ${matched[0].project_name} 선택` : "맞는 프로젝트가 없습니다"}</span>}
-          {viewError && (
-            <span role="alert" style={{ color: c.danger, fontSize: theme.fontSize.sm }}>
-              {viewError}
-            </span>
-          )}
-          <GraphLegend counts={countByStatus(states)} />
-          {projectsError && (
-            <span role="alert" style={{ color: c.danger }}>
-              {projectsError}
-            </span>
-          )}
-          {projects === null && !projectsError && <span style={muted}>불러오는 중...</span>}
-          {projects !== null && projects.length === 0 && <span style={muted}>룰에 프로젝트가 없습니다.</span>}
-          {projects !== null && projects.length > 0 && (
-            <DepGraph projects={projects} states={states} origins={origins} focus={focus} matches={matches} onSelect={pick} />
-          )}
-          {offGraph.length > 0 && (
-            <div aria-label="그래프에 없는 프로젝트" style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", fontSize: theme.fontSize.sm }}>
-              <span style={muted}>룰에 없어 그래프에 없는 프로젝트:</span>
-              {offGraph.map((st) => (
-                <span key={st.job.id} style={{ display: "inline-flex", gap: "4px", alignItems: "center" }}>
-                  <b style={{ fontWeight: 600 }}>{st.job.project_name}</b>
-                  <StatusBadge meta={JOB_STATUS[st.job.status]} />
+      <div ref={graphRef} style={{ display: "flex", flexDirection: "column", gap: "8px", flexShrink: 0 }}>
+        {projectsError && (
+          <span role="alert" style={{ color: c.danger }}>
+            {projectsError}
+          </span>
+        )}
+        <RelationMap
+          projects={projects ?? []}
+          states={states}
+          origins={origins}
+          focus={focus}
+          matches={matches}
+          onSelect={pick}
+          counts={countByStatus(states)}
+          header={
+            <>
+              <b aria-live="polite" style={{ fontSize: theme.fontSize.lg, fontWeight: 700 }}>
+                {viewLabel}
+              </b>
+              {viewRun ? (
+                <>
+                  <StatusBadge meta={runState(viewLatest ?? viewRun)} />
+                  {canExpand(viewRun) && <span style={muted}>{countsText((viewLatest ?? viewRun).counts)}</span>}
+                  <Button type="button" variant="secondary" onClick={() => setViewRun(null)} style={{ padding: "4px 12px" }}>
+                    지금 상태로
+                  </Button>
+                </>
+              ) : (
+                <span style={muted}>
+                  {projects === null && !projectsError
+                    ? "불러오는 중..."
+                    : isActive(current)
+                      ? `${originNames.length > 0 ? `· ${originNames.join(" · ")} 릴리스 ` : ""}· ${interval / 1000}초마다 새로 고침`
+                      : "· 없음 — 아래 기록에서 줄을 누르면 그 결과를 볼 수 있습니다"}
                 </span>
-              ))}
-              <span style={muted}>— 자세한 내용은 아래 기록에서 ▶ 로 펼쳐 보세요.</span>
-            </div>
-          )}
-        </Card>
-        <div style={{ flex: "1 0 272px", maxWidth: "100%", minWidth: 0 }}>
-          <ProjectPanel
-            selectedId={selectedId}
-            detail={detail}
-            loading={detailLoading}
-            error={detailError}
-            known={known}
-            onPick={pick}
-            state={selectedId !== null ? states.get(selectedId) : undefined}
-            viewLabel={viewLabel}
-          />
-        </div>
+              )}
+              {viewError && (
+                <span role="alert" style={{ color: c.danger, fontSize: theme.fontSize.sm }}>
+                  {viewError}
+                </span>
+              )}
+              {matched !== null && (
+                <span style={{ ...muted, width: "100%" }}>
+                  {matched.length > 0 ? `${matched.length}개 맞음 — Enter 를 누르면 ${matched[0].project_name} 선택` : "맞는 프로젝트가 없습니다"}
+                </span>
+              )}
+            </>
+          }
+          tools={
+            <SearchInput
+              data-guide="runs-search"
+              aria-label="프로젝트 이름 찾기"
+              placeholder="프로젝트 찾기 (Enter)"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && matched && matched.length > 0) {
+                  pick(matched[0].project_id);
+                  setSearch("");
+                }
+                if (e.key === "Escape") setSearch("");
+              }}
+              style={{ width: "180px", padding: "5px 8px" }}
+            />
+          }
+          panel={
+            selectedId !== null ? (
+              <ProjectPanel
+                selectedId={selectedId}
+                detail={detail}
+                loading={detailLoading}
+                error={detailError}
+                known={known}
+                onPick={pick}
+                state={states.get(selectedId)}
+                viewLabel={viewLabel}
+              />
+            ) : null
+          }
+        />
+        {offGraph.length > 0 && (
+          <div aria-label="맵에 없는 프로젝트" style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", fontSize: theme.fontSize.sm, color: c.text }}>
+            <span style={muted}>룰에 없어 맵에 없는 프로젝트:</span>
+            {offGraph.map((st) => (
+              <span key={st.job.id} style={{ display: "inline-flex", gap: "4px", alignItems: "center" }}>
+                <b style={{ fontWeight: 600 }}>{st.job.project_name}</b>
+                <StatusBadge meta={JOB_STATUS[st.job.status]} />
+              </span>
+            ))}
+            <span style={muted}>— 자세한 내용은 아래 기록에서 ▶ 로 펼쳐 보세요.</span>
+          </div>
+        )}
       </div>
 
       <div data-guide="runs-filter" style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", flexShrink: 0, marginTop: "8px" }}>
@@ -366,7 +380,7 @@ export function RunsPage() {
           />
           실패만
         </label>
-        <span style={muted}>한 줄 = 릴리스 한 건. 줄을 누르면 그래프에 그 결과를 칠하고, ▶ 를 누르면 다시 빌드된 프로젝트를 펼칩니다.</span>
+        <span style={muted}>한 줄 = 릴리스 한 건. 줄을 누르면 맵에 그 결과를 칠하고, ▶ 를 누르면 다시 빌드된 프로젝트를 펼칩니다.</span>
       </div>
 
       <TableBlock guide="runs-table" style={{ flex: "none", minHeight: "240px" }}>
@@ -396,7 +410,7 @@ export function RunsPage() {
                   <Fragment key={r.id}>
                     <tr
                       aria-selected={viewing}
-                      title={viewing ? "그래프에 표시 중 — 다시 누르면 지금 상태로" : "누르면 그래프에 이 릴리스의 결과를 칠합니다"}
+                      title={viewing ? "맵에 표시 중 — 다시 누르면 지금 상태로" : "누르면 맵에 이 릴리스의 결과를 칠합니다"}
                       onClick={() => showRun(r)}
                       style={{
                         borderBottom: `1px solid ${c.surfaceMuted}`,
@@ -437,7 +451,7 @@ export function RunsPage() {
                       <td style={td}>
                         <b style={{ fontWeight: 600 }}>{r.project_name}</b>
                         {r.ref && <span style={{ color: c.textMuted, fontSize: theme.fontSize.sm, fontFamily: "monospace" }}> {r.ref}</span>}
-                        {viewing && <span style={{ color: c.primary, fontSize: theme.fontSize.sm, fontWeight: 700 }}> · 그래프에 표시 중</span>}
+                        {viewing && <span style={{ color: c.primary, fontSize: theme.fontSize.sm, fontWeight: 700 }}> · 맵에 표시 중</span>}
                       </td>
                       <td style={td}>{r.job_count}</td>
                       <td style={td}>

@@ -51,7 +51,7 @@ export const JOB_STATUS_TITLE: Record<number, string> = {
 };
 
 /**
- * 그래프 노드에 색과 함께 찍는 표식 — 색만으로 구분하지 않게. 대기는 표식 대신 대기 순번 숫자를 찍는다.
+ * 맵 노드 안에 색과 함께 찍는 표식 — 색만으로 구분하지 않게. 대기는 표식 대신 대기 순번 숫자를 찍는다.
  */
 export const JOB_MARK: Record<number, string> = {
   1: "·",
@@ -66,15 +66,15 @@ export const JOB_MARK: Record<number, string> = {
 /** 범례에 보이는 순서 */
 export const JOB_LEGEND_ORDER = [2, 1, 3, 4, 5, 6, 7];
 
-/** 연쇄를 시작시킨(릴리스된) 프로젝트 표식 */
-export const ORIGIN_MARK = "★";
+/** 연쇄를 시작시킨(릴리스된) 프로젝트 — 맵에서는 바깥 고리 */
 export const ORIGIN_LABEL = "원인(릴리스된 프로젝트)";
 
-/** 그래프 노드의 유형 표식 — 색은 상태에 쓰므로 유형은 글자와 테두리 모양으로 가른다 */
-export const PROJECT_TYPE_MARK: Record<number, { letter: string; shape: string }> = {
-  1: { letter: "S", shape: "각진 실선" },
-  2: { letter: "D", shape: "둥근 점선" },
-  3: { letter: "E", shape: "왼쪽 굵은 띠" },
+/** 맵 노드의 유형 — 색은 상태에 쓰므로 유형은 모양으로 가른다 */
+export type NodeShape = "circle" | "diamond" | "square";
+export const PROJECT_TYPE_SHAPE: Record<number, { shape: NodeShape; label: string }> = {
+  1: { shape: "circle", label: "원" },
+  2: { shape: "diamond", label: "마름모" },
+  3: { shape: "square", label: "둥근 사각" },
 };
 
 /** autoflow_trigger.result */

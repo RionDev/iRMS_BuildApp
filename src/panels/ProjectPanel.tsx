@@ -118,7 +118,7 @@ function JobInfo({ job, order }: { job: Job; order?: number }) {
   );
 }
 
-/** 그래프 오른쪽 — 고른 프로젝트의 정보. */
+/** 맵 오른쪽에 겹쳐 뜨는 고른 프로젝트의 정보. */
 export function ProjectPanel({
   selectedId,
   detail,
@@ -144,20 +144,16 @@ export function ProjectPanel({
   const c = theme.colors;
   const muted = { color: c.textMuted, fontSize: theme.fontSize.sm };
   const h4 = { margin: "6px 0 0", fontSize: theme.fontSize.base, fontWeight: 700 };
+  if (selectedId === null) return null;
 
   return (
-    <Card guide="runs-project" style={{ opacity: loading && detail ? 0.6 : 1, alignSelf: "stretch" }}>
-      {selectedId === null && (
-        <span style={{ color: c.textMuted, lineHeight: 1.7 }}>
-          그래프에서 프로젝트를 누르면 여기에 그 프로젝트가 릴리스될 때 다시 빌드되는 프로젝트(순서대로), 자동으로 다시 빌드되지 않는 프로젝트, 직접 쓰는 프로젝트가 나옵니다.
-        </span>
-      )}
+    <Card guide="runs-project" style={{ opacity: loading && detail ? 0.75 : 1, maxHeight: "100%", overflowY: "auto", flexShrink: 1 }}>
       {error && (
         <span role="alert" style={{ color: c.danger }}>
           {error}
         </span>
       )}
-      {selectedId !== null && !detail && !error && <span style={muted}>불러오는 중...</span>}
+      {!detail && !error && <span style={muted}>불러오는 중...</span>}
       {detail && (
         <>
           <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>

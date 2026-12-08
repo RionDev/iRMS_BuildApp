@@ -131,7 +131,7 @@ describe("연쇄 빌드 — 상태", () => {
     await waitFor(() => expect(svc.changeControl).toHaveBeenCalledWith(3, "GitLab 점검"));
   });
 
-  it("빌드 중 1건과 대기 수를 한 줄로 보인다 (순번은 그래프에)", async () => {
+  it("빌드 중 1건과 대기 수를 한 줄로 보인다 (순번은 맵에)", async () => {
     vi.mocked(svc.getCurrent).mockResolvedValue(
       current({ building: job({ status: 2, done_at: null }), waiting: [job({ id: 5, status: 1, project_id: 102, project_name: "npsvc" })] }),
     );
@@ -224,7 +224,7 @@ describe("연쇄 빌드 — 기록", () => {
   });
 });
 
-describe("연쇄 빌드 — 의존 그래프", () => {
+describe("연쇄 빌드 — 관계 맵", () => {
   it("노드는 프로젝트, 색 · 표식은 지금 진행 중인 연쇄의 상태 (빌드 중 · 대기 순번 · 끝난 것 · 원인)", async () => {
     vi.mocked(svc.getCurrent).mockResolvedValue(
       current({
@@ -244,6 +244,37 @@ describe("연쇄 빌드 — 의존 그래프", () => {
     expect(svc.listRunJobs).toHaveBeenCalledWith(10);
   });
 
+  it("맵 위에 상태별 수 · 범례가 있고, 이름 아래에 상태 한마디가 붙는다. 아무것도 안 고르면 정보 패널은 없다", async () => {
+    vi.mocked(svc.getCurrent).mockResolvedValue(
+      current({
+        building: job({ id: 2, project_id: 101, project_name: "execlens", status: 2, done_at: null }),
+        waiting: [job({ id: 3, project_id: 102, project_name: "npsvc", status: 1, started_at: null, done_at: null })],
+      }),
+    );
+    vi.mocked(svc.listRunJobs).mockResolvedValue(page([job({ id: 1 }), job({ id: 2, project_id: 101, project_name: "execlens", status: 2 })]));
+    renderPage();
+    await waitFor(async () => expect(await node("isalens")).toHaveAccessibleName("isalens · STATIC · 성공"));
+    const counts = within(screen.getByLabelText("상태별 수"));
+    expect(counts.getByText("빌드 중")).toBeInTheDocument();
+    expect(counts.getByText("대기")).toBeInTheDocument();
+    expect(counts.getByText("성공")).toBeInTheDocument();
+    expect(within(screen.getByLabelText("범례")).getByText(/DYNAMIC 연결/)).toBeInTheDocument();
+    expect(within(await node("npsvc")).getByText("대기 1번째")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "선택 해제" })).not.toBeInTheDocument();
+  });
+
+  it("Full 은 전체 화면을 못 쓰면 화면을 덮는 레이어로 대신하고 Esc 로 나간다", async () => {
+    renderPage();
+    await node("base");
+    const map = screen.getByRole("group", { name: "의존 관계 맵" }).parentElement!;
+    expect(map.style.position).toBe("relative");
+    fireEvent.click(screen.getByRole("button", { name: /Full/ }));
+    await waitFor(() => expect(map.style.position).toBe("fixed"));
+    expect(screen.getByRole("button", { name: /나가기/ })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(map.style.position).toBe("relative"));
+  });
+
   it("기록 줄을 누르면 그 릴리스의 결과로 칠하고, '지금 상태로' 로 돌아온다 (펼침은 ▶ 따로)", async () => {
     renderPage();
     fireEvent.click((await screen.findAllByText("12-08 10:00"))[0]);
@@ -258,11 +289,11 @@ describe("연쇄 빌드 — 의존 그래프", () => {
     expect(await node("execlens")).toHaveAccessibleName("execlens · STATIC");
   });
 
-  it("룰에 없는 프로젝트의 job 은 그래프 아래에 따로 적는다", async () => {
+  it("룰에 없는 프로젝트의 job 은 맵 아래에 따로 적는다", async () => {
     vi.mocked(svc.listRunJobs).mockResolvedValue(page([job({}), job({ id: 3, project_id: 555, project_name: "ptnbuild", status: 4 })]));
     renderPage();
     fireEvent.click((await screen.findAllByText("12-08 10:00"))[0]);
-    const off = within(await screen.findByLabelText("그래프에 없는 프로젝트"));
+    const off = within(await screen.findByLabelText("맵에 없는 프로젝트"));
     expect(off.getByText("ptnbuild")).toBeInTheDocument();
     expect(off.getByText("실패")).toBeInTheDocument();
   });
@@ -324,7 +355,7 @@ describe("연쇄 빌드 — 자동 새로 고침", () => {
       const last = lastRunsCall();
       expect(last[1]).toBeUndefined(); // cursor
       expect(last[2]).toBeUndefined(); // snapshot_idx
-      // 룰(그래프 배치)은 다시 읽지 않는다
+      // 룰(맵 배치)은 다시 읽지 않는다
       expect(svc.listProjects).toHaveBeenCalledTimes(1);
       // 다시 읽는 동안에도 줄이 그대로 있다
       expect(screen.getByText("정지 중이라 건너뜀")).toBeInTheDocument();

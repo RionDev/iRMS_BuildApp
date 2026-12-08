@@ -1,7 +1,8 @@
-import { JobStatus } from "../constants";
+import { JOB_STATUS, JobStatus } from "../constants";
+import { parseKst } from "./time";
 import type { CurrentRuns, Job } from "../types/build";
 
-/** 그래프 노드 하나의 연쇄 빌드 상태 */
+/** 맵 노드 하나의 연쇄 빌드 상태 */
 export interface NodeState {
   job: Job;
   /** 대기 순번 (1 부터) — 대기 중일 때만 */
@@ -58,4 +59,21 @@ export function countByStatus(states: Map<number, NodeState>): Record<number, nu
   const c: Record<number, number> = {};
   for (const s of states.values()) c[s.job.status] = (c[s.job.status] ?? 0) + 1;
   return c;
+}
+
+/**
+ * 맵 노드 이름 아래 한마디 — "대기 6번째" / "빌드 중 3분" / "성공" …
+ * 지금 보는 연쇄와 상관없는 노드는 영향 수("다시 빌드 17"), 그것도 없으면 빈 글.
+ */
+export function nodeCaption(state: NodeState | undefined, rebuildCount: number, nowMs: number): string {
+  if (!state) return rebuildCount > 0 ? `다시 빌드 ${rebuildCount}` : "";
+  const { job, order } = state;
+  if (job.status === JobStatus.WAITING) return order !== undefined ? `대기 ${order}번째` : "대기";
+  if (job.status === JobStatus.BUILDING) {
+    const t = parseKst(job.started_at ?? job.created_at);
+    if (t === null) return "빌드 중";
+    const min = Math.max(0, Math.floor((nowMs - t) / 60_000));
+    return min >= 60 ? `빌드 중 ${Math.floor(min / 60)}시간 ${min % 60}분` : `빌드 중 ${min}분`;
+  }
+  return JOB_STATUS[job.status]?.label ?? "";
 }
