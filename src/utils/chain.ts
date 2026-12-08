@@ -68,7 +68,7 @@ export function countByStatus(states: Map<number, NodeState>): Record<number, nu
 export function nodeCaption(state: NodeState | undefined, rebuildCount: number, nowMs: number): string {
   if (!state) return rebuildCount > 0 ? `다시 빌드 ${rebuildCount}` : "";
   const { job, order } = state;
-  if (job.status === JobStatus.WAITING) return order !== undefined ? `대기 ${order}번째` : "대기";
+  if (job.status === JobStatus.WAITING) return order !== undefined ? `대기 ${order}` : "대기";
   if (job.status === JobStatus.BUILDING) {
     const t = parseKst(job.started_at ?? job.created_at);
     if (t === null) return "빌드 중";

@@ -53,7 +53,7 @@ describe("layoutMap — 힘 기반 배치", () => {
     expect(flat(layoutMap(rules().reverse()))).toEqual(flat(g));
   });
 
-  it("의존이 많은 프로젝트가 가운데, 아무와도 안 이어진 노드는 바깥쪽", () => {
+  it("아무와도 안 이어진 노드는 바깥쪽 둘레에", () => {
     const dist = (n: { x: number; y: number }) => Math.hypot(n.x / 1.6, n.y);
     const linked = g.nodes.filter((n) => !n.isolated);
     const alone = g.nodes.filter((n) => n.isolated);
@@ -61,8 +61,17 @@ describe("layoutMap — 힘 기반 배치", () => {
     expect(alone).toHaveLength(10);
     const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
     expect(Math.min(...alone.map(dist))).toBeGreaterThan(median(linked.map(dist)));
-    const hub = g.nodes.find((n) => n.name === "base")!;
-    expect(dist(hub)).toBeLessThan(median(linked.map(dist)));
+  });
+
+  it("의존 흐름: 아무것도 안 쓰는 프로젝트가 왼쪽, 맨 위에서 쓰는 프로젝트가 오른쪽 (줄은 세우지 않는다)", () => {
+    const x = (name: string) => g.nodes.find((n) => n.name === name)!.x;
+    const tops = g.nodes.filter((n) => n.name.startsWith("ixtemod"));
+    const avgTop = tops.reduce((s, n) => s + n.x, 0) / tops.length;
+    expect(x("base")).toBeLessThan(x("isalens"));
+    expect(x("isalens")).toBeLessThan(x("execlens"));
+    expect(x("execlens")).toBeLessThan(avgTop);
+    // 같은 깊이라고 같은 x 에 서지 않는다
+    expect(new Set(tops.map((n) => Math.round(n.x / 4))).size).toBeGreaterThan(tops.length * 0.6);
   });
 
   it("줄 서 있지 않다 — 같은 x · 같은 y 에 몰리지 않는다", () => {

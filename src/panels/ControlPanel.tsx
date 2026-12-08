@@ -52,7 +52,7 @@ export function ControlPanel({
   waitingCount: number;
   /** 바꿨거나(성공) 그 사이 다른 사람이 바꿔서(409) 다시 읽어야 할 때 */
   onChanged: () => void;
-  /** 상태 줄 아래에 붙는 한 줄 (지금 빌드 중 · 대기 수) */
+  /** 상태 옆에 같은 줄로 붙는 요약 (지금 빌드 중 · 대기 수) */
   children?: ReactNode;
 }) {
   const { theme } = useThemeStore();
@@ -67,11 +67,12 @@ export function ControlPanel({
   };
 
   return (
-    <Card guide="runs-control">
-      <div style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
-        <b style={{ fontWeight: 700, fontSize: theme.fontSize.lg }}>연쇄 빌드</b>
+    <Card guide="runs-control" style={{ padding: "7px 14px", gap: "6px" }}>
+      <div style={{ display: "flex", gap: "6px 12px", alignItems: "center", flexWrap: "wrap" }}>
+        <b style={{ fontWeight: 700 }}>연쇄 빌드</b>
         {control ? <StatusBadge meta={CONTROL_MODE[control.mode]} /> : <span style={{ color: c.textMuted }}>-</span>}
-        <span style={{ flex: 1, minWidth: "240px", fontSize: theme.fontSize.sm, color: c.textMuted }}>
+        {children}
+        <span style={{ flex: 1, minWidth: "120px", textAlign: "right", fontSize: theme.fontSize.sm, color: c.textMuted }}>
           {control?.changed_at ? (
             <>
               마지막으로 바꾼 사람 <b style={{ color: c.text, fontWeight: 600 }}>{control.changed_by ?? "-"}</b> · {control.changed_at}
@@ -87,9 +88,9 @@ export function ControlPanel({
           )}
         </span>
         {control && can(BuildFeature.CONTROL) && (
-          <span data-guide="runs-control-buttons" style={{ display: "inline-flex", gap: "8px" }}>
+          <span data-guide="runs-control-buttons" style={{ display: "inline-flex", gap: "6px" }}>
             {MODES.filter((m) => m !== control.mode).map((m) => (
-              <Button key={m} type="button" variant={m === ControlMode.RUNNING ? "primary" : "secondary"} onClick={() => open(m)}>
+              <Button key={m} type="button" variant={m === ControlMode.RUNNING ? "primary" : "secondary"} onClick={() => open(m)} style={{ padding: "4px 12px" }}>
                 {CONTROL_ACTION[m]}
               </Button>
             ))}
@@ -104,7 +105,6 @@ export function ControlPanel({
           배포 신호는 계속 나갑니다.
         </span>
       )}
-      {children}
       {control && target !== null && (
         <ConfirmModal
           isOpen

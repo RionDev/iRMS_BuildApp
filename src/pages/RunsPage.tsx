@@ -32,12 +32,12 @@ const COLS = 6;
 const NOW_LABEL = "지금 진행 중인 연쇄 빌드";
 
 const RUNS_GUIDE: GuideConfig = {
-  id: "build/runs@3",
+  id: "build/runs@4",
   steps: [
     { target: "sidebar", title: "메뉴", body: "연쇄 빌드가 기본 화면이고, 권한이 있으면 룰 동기화가 보입니다." },
     { target: "runs-control", title: "연쇄 빌드 상태", body: "AutoFlow 연쇄 빌드가 동작 중인지, 일시중지나 정지인지 보여 줍니다. 마지막으로 누가 언제 왜 바꿨는지와, 지금 빌드 중인 프로젝트 · 대기 수도 여기 있습니다." },
     { target: "runs-control-buttons", title: "상태 바꾸기", body: "일시중지는 새 릴리스를 대기열에 쌓아 두고, 정지는 대기 중인 것을 취소하고 새 릴리스를 건너뜁니다. 어느 쪽이든 지금 빌드 중인 것은 끝까지 가고 배포 신호는 계속 나갑니다. 바꿀 때 이유를 적어야 합니다." },
-    { target: "runs-map", title: "의존 관계 맵", body: "점 하나가 프로젝트, 선이 의존입니다. 모양은 유형, 크기는 릴리스되면 다시 빌드되는 프로젝트 수, 색은 연쇄 빌드 상태(빌드 중 · 대기 순번 · 성공 · 실패 …)입니다. 끌어서 옮기고 휠로 확대하며, 진행 중이면 10초마다 색이 저절로 바뀝니다. 범례는 왼쪽 아래, 전체 화면(Full)은 오른쪽 아래에 있습니다." },
+    { target: "runs-map", title: "의존 관계 맵", body: "점 하나가 프로젝트, 선이 의존입니다. 모양은 유형, 크기는 릴리스되면 다시 빌드되는 프로젝트 수, 색은 연쇄 빌드 상태(빌드 중 · 대기 · 성공 · 실패 …)이고 이름 아래에 대기 순번 · 빌드 시간이 붙습니다. 가는 청록 선이 이 연쇄에 걸린 연결입니다. 끌어서 옮기고 휠로 확대하며, 진행 중이면 10초마다 색이 저절로 바뀝니다. 범례는 왼쪽 아래, 전체 화면(Full)은 오른쪽 아래에 있습니다." },
     { target: "runs-search", title: "프로젝트 찾기", body: "이름을 입력하면 맞는 점만 밝게 남고, Enter 를 누르면 첫 번째 것을 고릅니다." },
     { target: "runs-project", title: "프로젝트 정보", body: "릴리스되면 다시 빌드되는 프로젝트(순서대로), 자동으로 다시 빌드되지 않는 프로젝트, 직접 쓰는 프로젝트입니다. 실패했으면 여기서 로그도 볼 수 있습니다. 이름을 누르면 그 프로젝트로 넘어갑니다." },
     { target: "runs-table", title: "연쇄 빌드 기록", body: "한 줄이 릴리스 한 건입니다. 줄을 누르면 위 맵이 그 릴리스의 결과로 칠해지고(\"지금 상태로\"로 돌아옴), 왼쪽 ▶ 를 누르면 다시 빌드된 프로젝트 목록과 실패 로그가 펼쳐집니다." },
@@ -281,14 +281,14 @@ export function RunsPage() {
           counts={countByStatus(states)}
           header={
             <>
-              <b aria-live="polite" style={{ fontSize: theme.fontSize.lg, fontWeight: 700 }}>
+              <b aria-live="polite" style={{ fontSize: theme.fontSize.base, fontWeight: 700 }}>
                 {viewLabel}
               </b>
               {viewRun ? (
                 <>
                   <StatusBadge meta={runState(viewLatest ?? viewRun)} />
                   {canExpand(viewRun) && <span style={muted}>{countsText((viewLatest ?? viewRun).counts)}</span>}
-                  <Button type="button" variant="secondary" onClick={() => setViewRun(null)} style={{ padding: "4px 12px" }}>
+                  <Button type="button" variant="secondary" onClick={() => setViewRun(null)} style={{ padding: "2px 10px", fontSize: theme.fontSize.sm }}>
                     지금 상태로
                   </Button>
                 </>
@@ -327,7 +327,7 @@ export function RunsPage() {
                 }
                 if (e.key === "Escape") setSearch("");
               }}
-              style={{ width: "180px", padding: "5px 8px" }}
+              style={{ width: "150px", padding: "3px 8px", fontSize: "11px" }}
             />
           }
           panel={

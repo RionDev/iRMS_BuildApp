@@ -2,7 +2,8 @@
  * 관계 맵 배치 — 힘 기반(force-directed). 라이브러리 없이 순수 계산만 한다.
  * - 노드끼리 밀어내고, 간선이 당기고, 가운데로 약하게 모은다(의존이 많을수록 더 세게 → 가운데로)
  * - 노드 + 이름표를 한 상자로 보고 겹치지 않게 떼어 놓는다
- * - 아무와도 안 이어진 노드는 이어진 무리 바깥에 흩어 놓는다
+ * - 의존 깊이 쪽으로 약하게 끈다: 아무것도 안 쓰는 프로젝트가 왼쪽, 맨 위에서 쓰는 프로젝트가 오른쪽 (줄은 안 세움 — 선 교차만 줄인다)
+ * - 아무와도 안 이어진 노드는 이어진 무리 바깥 둘레에 고르게 흩어 놓는다
  * - 난수는 고정된 씨앗에서만 나온다 → 같은 룰이면 항상 같은 모양
  */
 export interface MapInput {
@@ -46,23 +47,26 @@ export interface MapLayout {
 const DYNAMIC = 2;
 const SEED = 20261208;
 const ITERATIONS = 420;
-const REPULSION = 7600;
-const SPRING = 0.05;
-const SPRING_LENGTH = 112;
-const GRAVITY = 0.012;
-/** 세로로 더 세게 모아 가로로 넓은 화면에 맞춘다 */
-const GRAVITY_Y = 3.4;
-/** 이름표: 노드 아래 두 줄 */
-export const LABEL_H = 26;
-const LABEL_CHAR_W = 6.3;
-const BOX_PAD = 10;
+const REPULSION = 15000;
+const SPRING = 0.04;
+const SPRING_LENGTH = 130;
+const GRAVITY = 0.01;
+/** 세로로 더 세게 모아 가로로 넓은 화면(대략 2:1)에 맞춘다 */
+const GRAVITY_Y = 2.4;
+/** 의존 깊이 한 단계의 가로 거리 — 의존이 없는 쪽이 왼쪽, 맨 위에서 쓰는 쪽이 오른쪽으로 흐르게 하는 약한 끌림 */
+const DEPTH_STEP = 118;
+const DEPTH_PULL = 0.03;
+/** 이름표: 노드 아래 두 줄 (이름 11px + 한마디 9px) */
+export const LABEL_H = 25;
+const LABEL_CHAR_W = 6.5;
+const BOX_PAD = 12;
 
 /** 영향(다시 빌드되는 프로젝트 수) → 반지름 4단계 */
 export function nodeRadius(rebuildCount: number): number {
-  if (rebuildCount >= 15) return 17;
-  if (rebuildCount >= 5) return 13;
-  if (rebuildCount >= 1) return 10;
-  return 7.5;
+  if (rebuildCount >= 15) return 15;
+  if (rebuildCount >= 5) return 12;
+  if (rebuildCount >= 1) return 9;
+  return 6;
 }
 
 /** 룰이 바뀌었는지 가르는 열쇠 — 이 값이 같으면 배치를 다시 계산하지 않는다 */
@@ -199,13 +203,32 @@ export function layoutMap(items: MapInput[]): MapLayout {
     };
   };
 
+  // 의존 깊이(가장 긴 길) — 아무것도 안 쓰는 프로젝트가 0
+  const depth = new Map<number, number>();
+  const usedBy = new Map<number, number[]>();
+  for (const e of all) usedBy.set(e.to, [...(usedBy.get(e.to) ?? []), e.from]);
+  const depthOf = (id: number, seen: Set<number>): number => {
+    const known = depth.get(id);
+    if (known !== undefined) return known;
+    if (seen.has(id)) return 0; // 순환은 룰에서 막지만, 있어도 멈추지 않게
+    seen.add(id);
+    const d = Math.max(-1, ...(usedBy.get(id) ?? []).map((f) => depthOf(f, seen))) + 1;
+    seen.delete(id);
+    depth.set(id, d);
+    return d;
+  };
+  for (const p of sorted) depthOf(p.project_id, new Set());
+  const maxDepth = Math.max(0, ...depth.values());
+
   // ── 이어진 노드: 힘으로 자리를 잡는다 ──
   const linked = sorted.filter((p) => (degAll.get(p.project_id) ?? 0) > 0);
   const bodies = linked.map((p, i) => {
     const angle = i * 2.399963 + rand() * 0.5; // 황금각으로 고르게 + 약간 흩기
     const dist = 34 * Math.sqrt(i + 1);
-    return body(p, Math.cos(angle) * dist * 1.5, Math.sin(angle) * dist);
+    const tx = ((depth.get(p.project_id) ?? 0) - maxDepth / 2) * DEPTH_STEP;
+    return body(p, tx + Math.cos(angle) * dist * 0.6, Math.sin(angle) * dist);
   });
+  const targetX = bodies.map((b) => ((depth.get(b.id) ?? 0) - maxDepth / 2) * DEPTH_STEP);
   const index = new Map(bodies.map((b, i) => [b.id, i]));
   const links = edges.map((e) => [index.get(e.from)!, index.get(e.to)!] as const);
 
@@ -245,7 +268,8 @@ export function layoutMap(items: MapInput[]): MapLayout {
     }
     bodies.forEach((b, i) => {
       const g = GRAVITY * (1 + (2 * b.deg) / maxDeg);
-      fx[i] -= b.x * g;
+      fx[i] -= b.x * g * 0.5;
+      fx[i] += (targetX[i] - b.x) * DEPTH_PULL;
       fy[i] -= b.y * g * GRAVITY_Y;
       const len = Math.sqrt(fx[i] * fx[i] + fy[i] * fy[i]);
       const step = Math.min(len * 6, maxStep);
@@ -264,12 +288,12 @@ export function layoutMap(items: MapInput[]): MapLayout {
   const rx = Math.max(120, ...bodies.map((b) => Math.abs(b.x - cx) + b.hw));
   const ry = Math.max(90, ...bodies.map((b) => Math.abs(b.y - cy) + b.hh));
   const alone = sorted.filter((p) => (degAll.get(p.project_id) ?? 0) === 0);
+  // 둘레에 고르게: 각도는 같은 간격, 거리만 조금씩 다르게
   const start = rand() * Math.PI * 2;
   const ring = alone.map((p, i) => {
-    const angle = start + ((i + rand() * 0.5) / Math.max(1, alone.length)) * Math.PI * 2;
-    // 타원 밖으로: 무리의 범위에 여유를 더한 타원 위. 화면이 가로로 길어 옆으로 더 흩는다
-    const out = 1 + rand() * 0.3;
-    return body(p, cx + Math.cos(angle) * (rx * (0.98 + (out - 1)) + 64), cy + Math.sin(angle) * (ry * (0.94 + (out - 1) * 0.3) + 30));
+    const angle = start + ((i + (rand() - 0.5) * 0.35) / Math.max(1, alone.length)) * Math.PI * 2;
+    const out = rand() * 0.12;
+    return body(p, cx + Math.cos(angle) * (rx * (1 + out) + 56), cy + Math.sin(angle) * (ry * (1 + out * 0.5) + 34));
   });
   const everything = [...bodies, ...ring];
   for (let i = 0; i < 3000 && separate(everything) > 0; i += 1);
@@ -311,7 +335,7 @@ export interface ViewTransform {
 export const ZOOM_MIN = 0.35;
 export const ZOOM_MAX = 3;
 /** 맞춤할 때는 이보다 크게 키우지 않는다 (프로젝트가 몇 개뿐일 때 노드가 화면을 덮지 않게) */
-const FIT_MAX = 2.2;
+const FIT_MAX = 2.4;
 
 /** 전체가 영역 안에 들어오게 맞춘 배율 · 위치. inset 은 위에 겹쳐 놓은 도구 · 범례가 가리는 만큼 */
 export function fitView(

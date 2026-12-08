@@ -50,19 +50,6 @@ export const JOB_STATUS_TITLE: Record<number, string> = {
   7: "정지로 바꿔서 대기열에서 빠짐",
 };
 
-/**
- * 맵 노드 안에 색과 함께 찍는 표식 — 색만으로 구분하지 않게. 대기는 표식 대신 대기 순번 숫자를 찍는다.
- */
-export const JOB_MARK: Record<number, string> = {
-  1: "·",
-  2: "▶",
-  3: "✓",
-  4: "✕",
-  5: "»",
-  6: "↷",
-  7: "⊘",
-};
-
 /** 범례에 보이는 순서 */
 export const JOB_LEGEND_ORDER = [2, 1, 3, 4, 5, 6, 7];
 

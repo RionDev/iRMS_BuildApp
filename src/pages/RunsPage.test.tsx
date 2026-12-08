@@ -259,7 +259,7 @@ describe("연쇄 빌드 — 관계 맵", () => {
     expect(counts.getByText("대기")).toBeInTheDocument();
     expect(counts.getByText("성공")).toBeInTheDocument();
     expect(within(screen.getByLabelText("범례")).getByText(/DYNAMIC 연결/)).toBeInTheDocument();
-    expect(within(await node("npsvc")).getByText("대기 1번째")).toBeInTheDocument();
+    expect(within(await node("npsvc")).getByText("대기 1")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "선택 해제" })).not.toBeInTheDocument();
   });
 
@@ -304,7 +304,7 @@ describe("연쇄 빌드 — 관계 맵", () => {
     await waitFor(() => expect(svc.getProject).toHaveBeenCalledWith(100));
     expect(await screen.findByRole("heading", { name: "isalens" })).toBeInTheDocument();
     const order = within(screen.getByRole("list", { name: "릴리스되면 다시 빌드" }));
-    expect(order.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["1execlensSTATIC", "2npsvcEXECUTABLE"]);
+    expect(order.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["1STATICexeclens", "2EXECUTABLEnpsvc"]);
     expect(within(screen.getByRole("list", { name: "자동으로 다시 빌드되지 않음" })).getByText("7zip")).toBeInTheDocument();
     expect(screen.getByText(/직접 릴리스해야 합니다/)).toBeInTheDocument();
     expect(await node("isalens")).toHaveAttribute("aria-pressed", "true");

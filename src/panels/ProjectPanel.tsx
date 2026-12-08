@@ -4,6 +4,7 @@ import { Card } from "../components/Card";
 import { Elapsed } from "../components/Elapsed";
 import { StatusBadge } from "../components/StatusBadge";
 import { TypeBadge } from "../components/TypeBadge";
+import { TypeGlyph } from "../components/TypeGlyph";
 import { JOB_STATUS, JOB_STATUS_TITLE, JobStatus } from "../constants";
 import type { Job, ProjectDetail, ProjectRef } from "../types/build";
 import type { NodeState } from "../utils/chain";
@@ -33,33 +34,36 @@ function RefList({
   if (refs.length === 0) return <span style={{ color: c.textMuted, fontSize: theme.fontSize.sm }}>{empty}</span>;
   const Tag = ordered ? "ol" : "ul";
   return (
-    <Tag aria-label={label} style={{ display: "flex", flexWrap: "wrap", gap: "5px", margin: 0, padding: 0, listStyle: "none" }}>
+    <Tag aria-label={label} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 8px", margin: 0, padding: 0, listStyle: "none" }}>
       {refs.map((r, i) => {
         const clickable = known.has(r.project_id);
         return (
-          <li key={r.project_id}>
+          <li key={r.project_id} style={{ minWidth: 0 }}>
             <button
               type="button"
               disabled={!clickable}
               onClick={() => onPick(r.project_id)}
               title={clickable ? `${refName(r)} 보기` : "룰에 없는 프로젝트 (STATIC 으로 봅니다)"}
               style={{
-                display: "inline-flex",
-                gap: "5px",
+                display: "flex",
+                width: "100%",
+                gap: "6px",
                 alignItems: "center",
-                padding: "2px 8px",
-                border: `1px solid ${c.border}`,
-                borderRadius: theme.radius.sm,
-                background: c.surface,
+                padding: "2px 2px",
+                border: "none",
+                background: "none",
                 color: clickable ? c.text : c.textMuted,
                 fontFamily: theme.fontFamily,
-                fontSize: theme.fontSize.base,
+                fontSize: theme.fontSize.sm,
+                textAlign: "left",
                 cursor: clickable ? "pointer" : "default",
               }}
             >
-              {ordered && <span style={{ color: c.textMuted, fontSize: theme.fontSize.sm, fontVariantNumeric: "tabular-nums" }}>{i + 1}</span>}
-              {refName(r)}
-              <TypeBadge type={r.project_type} />
+              {ordered && (
+                <span style={{ color: c.textMuted, fontSize: theme.fontSize.xs, fontVariantNumeric: "tabular-nums", minWidth: "14px", textAlign: "right" }}>{i + 1}</span>
+              )}
+              <TypeGlyph type={r.project_type} color={r.project_type === 2 ? c.warning : undefined} size={9} />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{refName(r)}</span>
             </button>
           </li>
         );
@@ -143,11 +147,12 @@ export function ProjectPanel({
   const { theme } = useThemeStore();
   const c = theme.colors;
   const muted = { color: c.textMuted, fontSize: theme.fontSize.sm };
-  const h4 = { margin: "6px 0 0", fontSize: theme.fontSize.base, fontWeight: 700 };
+  const h4 = { margin: "4px 0 0", fontSize: theme.fontSize.sm, fontWeight: 700, color: c.textMuted };
+  const thin = { fontWeight: 400 };
   if (selectedId === null) return null;
 
   return (
-    <Card guide="runs-project" style={{ opacity: loading && detail ? 0.75 : 1, maxHeight: "100%", overflowY: "auto", flexShrink: 1 }}>
+    <Card guide="runs-project" style={{ opacity: loading && detail ? 0.75 : 1, maxHeight: "100%", overflowY: "auto", flexShrink: 1, padding: "10px 12px", gap: "6px", fontSize: theme.fontSize.sm }}>
       {error && (
         <span role="alert" style={{ color: c.danger }}>
           {error}
@@ -157,7 +162,7 @@ export function ProjectPanel({
       {detail && (
         <>
           <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-            <h2 style={{ margin: 0, fontSize: theme.fontSize.xxl }}>{refName(detail.project)}</h2>
+            <h2 style={{ margin: 0, fontSize: theme.fontSize.xl }}>{refName(detail.project)}</h2>
             <TypeBadge type={detail.project.project_type} />
             <button
               type="button"
@@ -171,12 +176,12 @@ export function ProjectPanel({
           </div>
 
           <h4 style={h4}>
-            릴리스되면 다시 빌드 <span style={muted}>{detail.rebuild_order.length}개 · AutoFlow 가 번호 순서대로</span>
+            릴리스되면 다시 빌드 <span style={thin}>{detail.rebuild_order.length}개 · 번호 순서대로</span>
           </h4>
           <RefList label="릴리스되면 다시 빌드" refs={detail.rebuild_order} ordered known={known} onPick={onPick} empty="다시 빌드되는 프로젝트가 없습니다." />
 
           <h4 style={h4}>
-            자동으로 다시 빌드되지 않음 <span style={muted}>{detail.not_rebuilt.length}개</span>
+            자동으로 다시 빌드되지 않음 <span style={thin}>{detail.not_rebuilt.length}개</span>
           </h4>
           {detail.not_rebuilt.length > 0 && (
             <span style={{ color: c.warning, fontSize: theme.fontSize.sm }}>
@@ -186,7 +191,7 @@ export function ProjectPanel({
           <RefList label="자동으로 다시 빌드되지 않음" refs={detail.not_rebuilt} known={known} onPick={onPick} empty="해당하는 프로젝트가 없습니다." />
 
           <h4 style={h4}>
-            쓰는 것 <span style={muted}>{detail.dependencies.length}개 · 직접 의존</span>
+            쓰는 것 <span style={thin}>{detail.dependencies.length}개 · 직접 의존</span>
           </h4>
           <RefList label="쓰는 것" refs={detail.dependencies} known={known} onPick={onPick} empty="의존하는 프로젝트가 없습니다." />
 
