@@ -33,7 +33,7 @@ const ROOMY_PX = 1360;
 const RUNS_GUIDE: GuideConfig = {
   id: "build/runs@6",
   steps: [
-    { target: "sidebar", title: "메뉴", body: "연쇄 빌드가 기본 화면이고, 권한이 있으면 룰 동기화가 보입니다." },
+    { target: "sidebar", title: "메뉴", body: "연쇄 빌드가 기본 화면이고, 권한이 있으면 프로젝트 등록가 보입니다." },
     { target: "runs-control", title: "연쇄 빌드 상태", body: "AutoFlow 연쇄 빌드가 동작 중인지, 일시중지나 정지인지 보여 줍니다. 마지막으로 누가 언제 왜 바꿨는지와, 지금 빌드 중인 프로젝트 · 대기 수도 여기 있습니다." },
     { target: "runs-control-buttons", title: "상태 바꾸기", body: "일시중지는 새 릴리스를 대기열에 쌓아 두고, 정지는 대기 중인 것을 취소하고 새 릴리스를 건너뜁니다. 어느 쪽이든 지금 빌드 중인 것은 끝까지 가고 배포 신호는 계속 나갑니다. 바꿀 때 이유를 적어야 합니다." },
     { target: "runs-rail", title: "기록", body: "맨 위 '지금' 은 진행 중인 연쇄 빌드, 그 아래는 지난 릴리스입니다. 항목을 누르면 오른쪽 맵이 그때의 결과로 칠해지고, 다시 빌드된 프로젝트 목록이 맵 오른쪽에 뜹니다. 가는 막대는 성공 · 실패 비율이고 왼쪽 빨간 선은 실패가 있다는 표시입니다. 위아래 화살표로 옮기고 Enter 로 고릅니다." },
@@ -227,7 +227,7 @@ export function RunsPage() {
       .catch((e: unknown) => {
         if (!alive) return;
         setDetail(null);
-        setDetailError(axios.isAxiosError(e) && e.response?.status === 404 ? "룰에 없는 프로젝트입니다." : loadFailText(e));
+        setDetailError(axios.isAxiosError(e) && e.response?.status === 404 ? "등록되지 않은 프로젝트입니다." : loadFailText(e));
       })
       .finally(() => alive && setDetailLoading(false));
     return () => {

@@ -1,10 +1,10 @@
 # iRMS 빌드 App
 
-빌드 앱 — AutoFlow 연쇄 빌드를 의존 관계 맵으로 보기 · 의존 룰 동기화. API 는 BE `build_service`(`/api/build/*`).
+빌드 앱 — AutoFlow 연쇄 빌드를 의존 관계 맵으로 보기 · 프로젝트 등록. API 는 BE `build_service`(`/api/build/*`).
 
 ## 책임
 
-- 연쇄 빌드(상태 · 의존 관계 맵에 칠한 진행 상황 · 프로젝트별 재빌드 순서 · 기록 · 실패 로그), 룰 동기화(GitLab master 와 비교해 고른 줄 반영), 연쇄 빌드 일시중지 · 정지
+- 연쇄 빌드(상태 · 의존 관계 맵에 칠한 진행 상황 · 프로젝트별 재빌드 순서 · 기록 · 실패 로그), 프로젝트 등록(GitLab master 와 비교해 고른 줄 반영), 연쇄 빌드 일시중지 · 정지
 - 연쇄 빌드 자체는 하지 않는다 — GitLab(master 파이프라인 성공 → 웹훅) → AutoFlow 가 한다. 웹은 AutoFlow 가 남긴 기록(`autoflow_trigger` · `autoflow_job`)을 읽고, 상태(`autoflow_control`)에 행을 더할 뿐이다
 - 배포 연결(배포 대상 · 배포 신호)은 업데이트 앱 몫이다. 일시중지 · 정지해도 배포 신호는 멈추지 않는다
 
@@ -45,12 +45,12 @@
 - `result=2` 는 "정지 중이라 건너뜀", `job_count=0` 은 "다시 빌드할 것 없음" — 레일에서 한 줄짜리 흐린 항목이고, 고르면 맵에는 원인 고리만 남는다
 - 실패 로그 내용: `kind=autoflow` 는 AutoFlow 오류 내용, `pipeline` 은 실패 job 이름 · stage · 로그 끝, `log_missing` 은 "로그가 지워졌습니다", `available=false` 는 GitLab 설정 없음 안내
 
-### 룰 동기화 (`pages/SyncPage`)
+### 프로젝트 등록 (`pages/SyncPage`)
 
 - 들어오면 캐시된 비교(`refresh=0`), "GitLab 과 비교" 는 `refresh=1`. 반영 뒤에도 다시 읽는다
 - 의존 차이(더해진 것 · 빠진 것)는 `utils/ruleDiff.ts` `diffDeps` 가 project_id 묶음으로 계산한다(순서 무시 — BE 비교 규칙과 같게)
 - `kind=check` 또는 `applicable=false` 줄은 체크할 수 없고 이유만 보인다
-- 확인 창에 무엇이 바뀌는지(`changeText`)와 "AutoFlow 가 다음 릴리스부터 이 룰로 연쇄 빌드합니다" 를 적는다. 순환 의존(400)은 확인 창에, 줄별 거부(`rejected`)는 반영 결과에 이유와 함께 보인다
+- 확인 창에 무엇이 바뀌는지(`changeText`)와 "AutoFlow 가 다음 릴리스부터 이 내용으로 연쇄 빌드합니다" 를 적는다. 순환 의존(400)은 확인 창에, 줄별 거부(`rejected`)는 반영 결과에 이유와 함께 보인다
 - GitLab 을 읽는 API(비교 · 반영 · 실패 로그)는 `GITLAB_TIMEOUT_MS`(120초)를 준다 — apiClient 기본 10초로는 모자란다
 
 ## 앱·기능 권한 (필수)
@@ -58,7 +58,7 @@
 - 페이지 진입은 `useAppAccess("/build")`, **API 를 부르는 메뉴·버튼은 모두 `useFeatures("/build").can(<기능 키>)` 로 숨긴다**
 - 역할(`user.role === ...`)로 직접 분기하지 않는다 — 직위·팀 제한은 관리자가 admin 앱 → 앱 상세 → 기능 권한에서 정한다
 - 기능 키는 `src/features.ts` 에 두고 BE 서비스 `src/features.py` 와 같은 값을 쓴다. 새 기능이면 BE 에 먼저 추가한다
-  - `view` 연쇄 빌드 메뉴, `rule_sync` 룰 동기화 메뉴, `control` 상태 바꾸는 버튼
+  - `view` 연쇄 빌드 메뉴, `rule_sync` 프로젝트 등록 메뉴, `control` 상태 바꾸는 버튼
 - FE 는 숨기기만 한다. 실제 차단은 BE `feature_dependency` 가 JWT·API 키 모두 같은 규칙으로 한다 (403). 상세: `common/docs/auth.md` "useFeatures"
 
 ## 사용 안내 (필수)

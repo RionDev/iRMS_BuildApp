@@ -22,9 +22,9 @@ import { changeText, diffDeps, isSelectable, itemKey, refName, toApplyItems } fr
 const SYNC_GUIDE: GuideConfig = {
   id: "build/sync",
   steps: [
-    { target: "sync-compare", title: "GitLab 과 비교", body: "각 프로젝트 master 의 CMakeLists(Thirdparty 는 토픽)를 다시 읽어 지금 룰과 다른 점을 찾습니다. 프로젝트가 많아 조금 걸립니다." },
-    { target: "sync-table", title: "다른 점", body: "줄마다 지금 룰과 GitLab 값을 나란히 보여 줍니다. 의존은 더해지는 것(+)과 빠지는 것(−)을 따로 표시합니다. \"확인 필요\"는 반영할 수 없고 이유만 보여 줍니다." },
-    { target: "sync-apply", title: "반영", body: "반영할 줄을 체크하고 누릅니다. 저절로 반영되는 것은 없습니다. 반영하면 AutoFlow 가 다음 릴리스부터 그 룰로 연쇄 빌드합니다." },
+    { target: "sync-compare", title: "GitLab 과 비교", body: "각 프로젝트 master 의 CMakeLists(Thirdparty 는 토픽)를 다시 읽어 지금 등록된 것과 다른 점을 찾습니다. 프로젝트가 많아 조금 걸립니다." },
+    { target: "sync-table", title: "다른 점", body: "줄마다 지금 등록된 값과 GitLab 값을 나란히 보여 줍니다. 의존은 더해지는 것(+)과 빠지는 것(−)을 따로 표시합니다. \"확인 필요\"는 반영할 수 없고 이유만 보여 줍니다." },
+    { target: "sync-apply", title: "반영", body: "반영할 줄을 체크하고 누릅니다. 저절로 반영되는 것은 없습니다. 반영하면 AutoFlow 가 다음 릴리스부터 그 내용으로 연쇄 빌드합니다." },
   ],
 };
 
@@ -55,7 +55,7 @@ function Side({ item, which }: { item: DiffItem; which: "db" | "gitlab" }) {
   const c = theme.colors;
   const side = item[which];
   if (!side) {
-    const text = which === "db" ? "룰 없음" : item.kind === "delete" ? "GitLab 에 없음" : "읽지 못함";
+    const text = which === "db" ? "등록 안 됨" : item.kind === "delete" ? "GitLab 에 없음" : "읽지 못함";
     return <span style={{ color: c.textMuted }}>{text}</span>;
   }
   // 양쪽이 다 있을 때만 더해진 것 · 빠진 것을 가른다 (추가 · 삭제 줄은 한쪽뿐)
@@ -82,7 +82,7 @@ function Side({ item, which }: { item: DiffItem; which: "db" | "gitlab" }) {
   );
 }
 
-/** 룰 동기화 — GitLab master 와 DB 룰을 비교해 고른 줄만 반영한다. */
+/** 프로젝트 등록 — GitLab master 와 DB 룰을 비교해 고른 줄만 반영한다. */
 export function SyncPage() {
   const { theme } = useThemeStore();
   const c = theme.colors;
@@ -156,7 +156,7 @@ export function SyncPage() {
         </>
       ),
     },
-    { key: "db", label: "지금 룰", cellStyle: wrap, render: (i) => <Side item={i} which="db" /> },
+    { key: "db", label: "지금 등록", cellStyle: wrap, render: (i) => <Side item={i} which="db" /> },
     {
       key: "gitlab",
       label: "GitLab",
@@ -171,14 +171,14 @@ export function SyncPage() {
   ];
 
   return (
-    <PageShell title="룰 동기화" guide={SYNC_GUIDE}>
+    <PageShell title="프로젝트 등록" guide={SYNC_GUIDE}>
       <Card>
         <div style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
           <Button data-guide="sync-compare" type="button" onClick={() => void load(true)} disabled={loading}>
             {loading ? "비교하는 중..." : "GitLab 과 비교"}
           </Button>
           <span style={{ flex: 1, minWidth: "260px", fontSize: theme.fontSize.sm, color: c.textMuted }}>
-            룰의 기준은 각 프로젝트 master 의 CMakeLists 입니다(Thirdparty 는 GitLab 토픽). 여기서 손으로 고치지 않고, 다른 점을 보고 골라서 반영합니다.
+            연쇄 빌드에 넣을 프로젝트와 의존 관계를 GitLab 에서 읽어 등록합니다. 기준은 각 프로젝트 master 의 CMakeLists 입니다(Thirdparty 는 GitLab 토픽). 손으로 고치지 않고, 다른 점을 보고 골라서 반영합니다.
             {diff?.checked_at && (
               <>
                 {" "}
@@ -275,7 +275,7 @@ export function SyncPage() {
 
       <ConfirmModal
         isOpen={confirming}
-        title={`룰 반영 — ${chosen.length}개`}
+        title={`등록 반영 — ${chosen.length}개`}
         confirmLabel="반영"
         onClose={() => setConfirming(false)}
         onConfirm={async () => {
@@ -293,7 +293,7 @@ export function SyncPage() {
             </li>
           ))}
         </ul>
-        <p style={{ margin: "0 0 6px" }}>AutoFlow 가 다음 릴리스부터 이 룰로 연쇄 빌드합니다.</p>
+        <p style={{ margin: "0 0 6px" }}>AutoFlow 가 다음 릴리스부터 이 내용으로 연쇄 빌드합니다.</p>
         <p style={{ margin: 0, color: c.textMuted, fontSize: theme.fontSize.sm }}>
           반영 직전에 GitLab 을 다시 읽습니다. 그 사이 값이 바뀐 줄은 반영하지 않고 알려 줍니다. 반영하면 순환 의존이 생기는 경우는 전부 거부합니다.
         </p>

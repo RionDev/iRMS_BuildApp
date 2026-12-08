@@ -41,7 +41,7 @@ function RefList({
               type="button"
               disabled={!clickable}
               onClick={() => onPick(r.project_id)}
-              title={clickable ? `${refName(r)} 보기` : "룰에 없는 프로젝트 (STATIC 으로 봅니다)"}
+              title={clickable ? `${refName(r)} 보기` : "등록되지 않은 프로젝트 (STATIC 으로 봅니다)"}
               style={{
                 display: "flex",
                 width: "100%",

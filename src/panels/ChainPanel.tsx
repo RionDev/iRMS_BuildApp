@@ -97,7 +97,7 @@ export function ChainPanel({
                   type="button"
                   disabled={!onMap}
                   onClick={() => onPick(j.project_id)}
-                  title={onMap ? `맵에서 ${j.project_name} 보기` : "룰에 없는 프로젝트라 맵에 점이 없습니다"}
+                  title={onMap ? `맵에서 ${j.project_name} 보기` : "등록되지 않은 프로젝트라 맵에 점이 없습니다"}
                   style={{
                     display: "grid",
                     gridTemplateColumns: "18px 10px minmax(0, 1fr) auto auto",

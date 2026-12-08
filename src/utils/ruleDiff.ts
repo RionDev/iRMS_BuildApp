@@ -61,9 +61,9 @@ export function changeText(item: DiffItem): string {
   switch (item.kind) {
     case "add": {
       const g = item.gitlab;
-      if (!g) return "룰 추가";
+      if (!g) return "새로 등록";
       const deps = g.dependencies.length > 0 ? `의존 ${g.dependencies.map(refName).join(", ")}` : "의존 없음";
-      return `룰 추가 — ${typeLabel(g.project_type)}, ${deps}`;
+      return `새로 등록 — ${typeLabel(g.project_type)}, ${deps}`;
     }
     case "type": {
       const from = item.db ? typeLabel(item.db.project_type) : "?";
@@ -76,7 +76,7 @@ export function changeText(item: DiffItem): string {
       return deps ? `의존 ${deps}` : "의존 순서만 다름";
     }
     case "delete":
-      return "룰 삭제 — GitLab 에 없는 프로젝트";
+      return "등록 삭제 — GitLab 에 없는 프로젝트";
     case "check":
       return item.reason ?? "확인 필요";
   }

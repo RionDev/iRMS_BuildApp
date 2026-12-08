@@ -58,7 +58,7 @@ export async function changeControl(mode: ControlModeValue, reason: string): Pro
   return (await apiClient.post<Control>(`${BASE}/control`, { mode, reason })).data;
 }
 
-// ──── 룰 동기화 (rule_sync) ────
+// ──── 프로젝트 등록 (rule_sync) ────
 /** refresh=true 면 60초 캐시를 버리고 GitLab 을 다시 읽는다 */
 export async function getSyncDiff(refresh: boolean): Promise<SyncDiff> {
   const res = await apiClient.get<SyncDiff>(`${BASE}/sync/diff`, {

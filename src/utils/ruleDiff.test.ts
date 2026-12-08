@@ -78,9 +78,9 @@ describe("isSelectable · toApplyItems — 반영할 줄 고르기", () => {
 describe("changeText — 확인 창에 적는 바뀌는 내용", () => {
   it("추가", () => {
     expect(changeText(item({ kind: "add", gitlab: { project_type: 1, dependencies: [base, zlib] } }))).toBe(
-      "룰 추가 — STATIC, 의존 base, zlib",
+      "새로 등록 — STATIC, 의존 base, zlib",
     );
-    expect(changeText(item({ kind: "add", gitlab: { project_type: 2, dependencies: [] } }))).toBe("룰 추가 — DYNAMIC, 의존 없음");
+    expect(changeText(item({ kind: "add", gitlab: { project_type: 2, dependencies: [] } }))).toBe("새로 등록 — DYNAMIC, 의존 없음");
   });
   it("유형 변경 — 의존도 다르면 같이 적는다", () => {
     expect(
@@ -100,7 +100,7 @@ describe("changeText — 확인 창에 적는 바뀌는 내용", () => {
     ).toBe("의존 더함 isalens / 뺌 7zip");
   });
   it("삭제 · 확인 필요", () => {
-    expect(changeText(item({ kind: "delete", db: { project_type: 1, dependencies: [] } }))).toBe("룰 삭제 — GitLab 에 없는 프로젝트");
+    expect(changeText(item({ kind: "delete", db: { project_type: 1, dependencies: [] } }))).toBe("등록 삭제 — GitLab 에 없는 프로젝트");
     expect(changeText(item({ kind: "check", applicable: false, reason: "토픽(Static Library / Dynamic Library)이 없습니다" }))).toBe(
       "토픽(Static Library / Dynamic Library)이 없습니다",
     );

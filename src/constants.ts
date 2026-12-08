@@ -86,7 +86,7 @@ export const PROJECT_TYPE: Record<number, StatusMeta> = {
 
 export const DYNAMIC_TITLE = "DYNAMIC — 이 프로젝트가 바뀌어도, 이것을 쓰는 프로젝트는 자동으로 다시 빌드되지 않습니다";
 
-/** 룰 동기화 차이 종류 */
+/** 프로젝트 등록 차이 종류 */
 export type DiffKind = "add" | "type" | "deps" | "delete" | "check";
 
 export const DIFF_KIND: Record<DiffKind, StatusMeta> = {

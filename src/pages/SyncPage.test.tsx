@@ -45,7 +45,7 @@ afterEach(() => {
 
 const renderPage = () => render(<MemoryRouter><SyncPage /></MemoryRouter>);
 
-describe("룰 동기화", () => {
+describe("프로젝트 등록", () => {
   it("처음에는 캐시된 비교를 읽고, 'GitLab 과 비교' 는 다시 읽는다(refresh)", async () => {
     renderPage();
     await screen.findByText("ixtepe");
@@ -79,7 +79,7 @@ describe("룰 동기화", () => {
     fireEvent.click(screen.getByLabelText("ixtepe 반영"));
     fireEvent.click(screen.getByRole("button", { name: "반영 (1)" }));
     expect(screen.getByText(/의존 더함 isalens \/ 뺌 7zip/)).toBeInTheDocument();
-    expect(screen.getByText("AutoFlow 가 다음 릴리스부터 이 룰로 연쇄 빌드합니다.")).toBeInTheDocument();
+    expect(screen.getByText("AutoFlow 가 다음 릴리스부터 이 내용으로 연쇄 빌드합니다.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "반영" }));
     await waitFor(() => expect(svc.applySync).toHaveBeenCalledWith([{ project_id: 10, kind: "deps" }]));
     expect(await screen.findByText("GitLab 값이 바뀌었습니다. 다시 비교해 주세요")).toBeInTheDocument();
