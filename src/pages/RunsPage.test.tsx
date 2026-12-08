@@ -263,6 +263,28 @@ describe("연쇄 빌드 — 관계 맵", () => {
     expect(screen.queryByRole("button", { name: "선택 해제" })).not.toBeInTheDocument();
   });
 
+  it("이동 · 확대 · 올리기는 다시 그리지 않고 DOM 만 바꾼다 (view 그룹의 transform · 클래스)", async () => {
+    renderPage();
+    const base = await node("base");
+    const svg = screen.getByRole("group", { name: "의존 관계 맵" });
+    const view = svg.querySelector(".rm-view")!;
+    await waitFor(() => expect(view.getAttribute("transform")).toMatch(/^translate\(.+\) scale\(.+\)$/));
+    const before = view.getAttribute("transform");
+    // 휠로 확대 → 같은 노드 요소 그대로, transform 만 바뀐다
+    fireEvent.wheel(svg, { deltaY: -300, clientX: 100, clientY: 100 });
+    await waitFor(() => expect(view.getAttribute("transform")).not.toBe(before));
+    expect(await node("base")).toBe(base);
+    // 올리면 그 노드와 이웃에만 표시 클래스
+    fireEvent.pointerEnter(base);
+    expect(view.getAttribute("data-hover")).not.toBeNull();
+    expect(base).toHaveClass("rm-hi", "rm-hov");
+    expect(view.querySelectorAll(".rm-node.rm-hi").length).toBeGreaterThan(1);
+    expect(view.querySelectorAll(".rm-node:not(.rm-hi)").length).toBeGreaterThan(0);
+    fireEvent.pointerLeave(base);
+    expect(view.getAttribute("data-hover")).toBeNull();
+    expect(view.querySelectorAll(".rm-hi").length).toBe(0);
+  });
+
   it("Full 은 전체 화면을 못 쓰면 화면을 덮는 레이어로 대신하고 Esc 로 나간다", async () => {
     renderPage();
     await node("base");
