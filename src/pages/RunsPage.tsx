@@ -15,8 +15,8 @@ import { HistoryRail } from "../panels/HistoryRail";
 import { LogModal } from "../panels/LogModal";
 import { ProjectPanel } from "../panels/ProjectPanel";
 import { QueuePanel } from "../panels/QueuePanel";
-import { getCurrent, getProject, listProjects, listRunJobs, listRuns } from "../services/buildService";
-import type { CurrentRuns, Job, ProjectDetail, ProjectItem, Run, RunFilters } from "../types/build";
+import { getCurrent, getPipelines, getProject, listProjects, listRunJobs, listRuns } from "../services/buildService";
+import type { ActivePipeline, CurrentRuns, Job, ProjectDetail, ProjectItem, Run, RunFilters } from "../types/build";
 import { activeTriggerIds, activeTriggerNames, countByStatus, nowStates, runStates } from "../utils/chain";
 import { loadFailText } from "../utils/error";
 import { filterProjects } from "../utils/projects";
@@ -31,13 +31,13 @@ const NARROW_PX = 1100;
 const ROOMY_PX = 1360;
 
 const RUNS_GUIDE: GuideConfig = {
-  id: "build/runs@6",
+  id: "build/runs@7",
   steps: [
     { target: "sidebar", title: "메뉴", body: "연쇄 빌드가 기본 화면이고, 권한이 있으면 프로젝트 등록가 보입니다." },
     { target: "runs-control", title: "연쇄 빌드 상태", body: "AutoFlow 연쇄 빌드가 동작 중인지, 일시중지나 정지인지 보여 줍니다. 마지막으로 누가 언제 왜 바꿨는지와, 지금 빌드 중인 프로젝트 · 대기 수도 여기 있습니다." },
     { target: "runs-control-buttons", title: "상태 바꾸기", body: "일시중지는 새 릴리스를 대기열에 쌓아 두고, 정지는 대기 중인 것을 취소하고 새 릴리스를 건너뜁니다. 어느 쪽이든 지금 빌드 중인 것은 끝까지 가고 배포 신호는 계속 나갑니다. 바꿀 때 이유를 적어야 합니다." },
     { target: "runs-rail", title: "기록", body: "맨 위 '지금' 은 진행 중인 연쇄 빌드, 그 아래는 지난 릴리스입니다. 항목을 누르면 오른쪽 맵이 그때의 결과로 칠해지고, 다시 빌드된 프로젝트 목록이 맵 오른쪽에 뜹니다. 가는 막대는 성공 · 실패 비율이고 왼쪽 빨간 선은 실패가 있다는 표시입니다. 위아래 화살표로 옮기고 Enter 로 고릅니다." },
-    { target: "runs-map", title: "의존 관계 맵", body: "점 하나가 프로젝트, 선이 의존입니다. 모양은 유형, 크기는 릴리스되면 다시 빌드되는 프로젝트 수, 색은 연쇄 빌드 상태(빌드 중 · 대기 · 성공 · 실패 …)이고 이름 아래에 대기 순번 · 빌드 시간이 붙습니다. 대기 중인 프로젝트는 곧 돌 차례일수록 선명하고, 다음 차례에는 고리와 '다음' 이 붙습니다. 끌어서 옮기고 휠로 확대합니다. 점을 누르면 그 프로젝트가 릴리스될 때 다시 빌드되는 프로젝트가 나오고, 실패한 프로젝트는 '로그 보기' 로 넓은 창에서 로그를 봅니다." },
+    { target: "runs-map", title: "의존 관계 맵", body: "점 하나가 프로젝트, 선이 의존입니다. 모양은 유형, 크기는 릴리스되면 다시 빌드되는 프로젝트 수, 색은 연쇄 빌드 상태(빌드 중 · 대기 · 성공 · 실패 …)이고 이름 아래에 대기 순번 · 빌드 시간이 붙습니다. 연쇄 빌드가 아니어도 GitLab 에서 빌드가 돌고 있는 프로젝트는 퍼지는 고리와 함께 'master 빌드 중 3분' 처럼 브랜치 이름이 붙습니다. 대기 중인 프로젝트는 곧 돌 차례일수록 선명하고, 다음 차례에는 고리와 '다음' 이 붙습니다. 끌어서 옮기고 휠로 확대합니다. 점을 누르면 그 프로젝트가 릴리스될 때 다시 빌드되는 프로젝트가 나오고, 실패한 프로젝트는 '로그 보기' 로 넓은 창에서 로그를 봅니다." },
     { target: "runs-search", title: "프로젝트 찾기", body: "이름을 입력하면 맞는 점만 밝게 남고, Enter 를 누르면 첫 번째 것을 고릅니다." },
   ],
 };
@@ -85,16 +85,29 @@ export function RunsPage() {
     void loadCurrent();
   }, [loadCurrent]);
 
+  // ── 프로젝트 자체 빌드: 대기열에 없는 GitLab 파이프라인(사람이 릴리스한 것 등). 못 읽으면 앞 내용을 둔다 ──
+  const [pipes, setPipes] = useState<ActivePipeline[]>([]);
+  const loadPipes = useCallback(
+    () =>
+      getPipelines()
+        .then((p) => setPipes(p.items))
+        .catch(() => {}),
+    [],
+  );
+  useEffect(() => {
+    void loadPipes();
+  }, [loadPipes]);
+
   // ── 자동 새로 고침: 진행 중 10초, 아니면 30초. 보고 있는 페이지 그대로, 기존 줄을 둔 채 바꿔 끼운다(nav.refresh).
   //    탭이 가려져 있으면 쉰다 (아무도 안 보는 탭이 세션을 늘리거나 여러 탭이 같이 토큰을 갱신하지 않게) ──
   const [tick, setTick] = useState(0);
   const refreshRef = useRef(nav.refresh);
   refreshRef.current = nav.refresh;
   const refreshAll = useCallback(async () => {
-    await Promise.all([loadCurrent(), refreshRef.current()]);
+    await Promise.all([loadCurrent(), loadPipes(), refreshRef.current()]);
     setTick((t) => t + 1);
-  }, [loadCurrent]);
-  const interval = pollMs(current);
+  }, [loadCurrent, loadPipes]);
+  const interval = pollMs(current, pipes.length > 0);
   useEffect(() => {
     const t = window.setInterval(() => {
       if (!document.hidden) void refreshAll();
@@ -122,6 +135,7 @@ export function RunsPage() {
       .catch((e: unknown) => setProjectsError(loadFailText(e)));
   }, []);
   const typeById = useMemo(() => new Map((projects ?? []).map((p) => [p.project_id, p.project_type])), [projects]);
+  const nameById = useMemo(() => new Map((projects ?? []).map((p) => [p.project_id, p.project_name])), [projects]);
   const known = useMemo(() => new Set(typeById.keys()), [typeById]);
   const typeOf = useCallback((id: number) => typeById.get(id), [typeById]);
 
@@ -193,6 +207,12 @@ export function RunsPage() {
   /** 고른 연쇄의 원인 프로젝트 이름 (목록에 없으면 job 에서 읽는다) */
   const viewName = viewRun?.project_name ?? viewJobs?.[0]?.trigger_project_name ?? null;
   const states = useMemo(() => (viewId !== null ? runStates(viewJobs ?? []) : nowStates(current, activeJobs)), [viewId, viewJobs, current, activeJobs]);
+  // GitLab 빌드는 "지금" 을 볼 때만 칠한다 — 과거 릴리스를 고르면 그때의 결과만
+  const builds = useMemo(() => new Map(viewId === null ? pipes.map((p) => [p.project_id, p]) : []), [viewId, pipes]);
+  const ownBuilds = useMemo(
+    () => pipes.filter((p) => !states.has(p.project_id) && typeById.has(p.project_id)).map((p) => ({ ...p, project_name: nameById.get(p.project_id) ?? String(p.project_id) })),
+    [pipes, states, typeById, nameById],
+  );
   const origins = useMemo(() => {
     const names = new Set(viewId !== null ? (viewName ? [viewName] : []) : originNames);
     if (viewRun) return new Set([viewRun.project_id]);
@@ -290,7 +310,7 @@ export function RunsPage() {
   return (
     <PageShell title="연쇄 빌드" guide={RUNS_GUIDE}>
       <ControlPanel control={current?.control ?? null} waitingCount={current?.waiting.length ?? 0} onChanged={() => void refreshAll()}>
-        <QueuePanel current={current} error={currentError} />
+        <QueuePanel current={current} error={currentError} ownBuilds={ownBuilds} />
       </ControlPanel>
 
       {projectsError && (
@@ -341,6 +361,7 @@ export function RunsPage() {
           embedded
           projects={projects ?? []}
           states={states}
+          builds={builds}
           origins={origins}
           focus={focus}
           matches={matches}
@@ -391,6 +412,7 @@ export function RunsPage() {
                 known={known}
                 onPick={pick}
                 state={states.get(selectedId)}
+                own={builds.get(selectedId)}
                 viewLabel={viewLabel}
                 backLabel={hasChain ? `${chainTitle} 릴리스` : null}
                 onBack={() => {

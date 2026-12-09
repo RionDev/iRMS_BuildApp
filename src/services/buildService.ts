@@ -1,7 +1,8 @@
 import apiClient from "@common/services/apiClient";
 import type { Page } from "@common/types/pagination";
-import { GITLAB_TIMEOUT_MS, type ControlModeValue } from "../constants";
+import { GITLAB_TIMEOUT_MS, PIPELINES_TIMEOUT_MS, type ControlModeValue } from "../constants";
 import type {
+  ActivePipelines,
   ApplyRequestItem,
   ApplyResult,
   Control,
@@ -45,6 +46,11 @@ export async function listRuns(
 
 export async function listRunJobs(runId: number): Promise<Page<Job>> {
   return (await apiClient.get<Page<Job>>(`${BASE}/runs/${runId}/jobs`)).data;
+}
+
+/** 프로젝트 자체 빌드 — BE 가 GitLab 에서 지금 도는 파이프라인을 읽어 온다 (10초 캐시) */
+export async function getPipelines(): Promise<ActivePipelines> {
+  return (await apiClient.get<ActivePipelines>(`${BASE}/pipelines`, { timeout: PIPELINES_TIMEOUT_MS })).data;
 }
 
 /** 실패 로그 — 파이프라인 실패면 BE 가 GitLab 에서 읽어 온다 */

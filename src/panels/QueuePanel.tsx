@@ -1,12 +1,25 @@
 import { useThemeStore } from "@common/stores/themeStore";
 import { Elapsed } from "../components/Elapsed";
 import { StatusBadge } from "../components/StatusBadge";
-import { ControlMode, JOB_STATUS, JobStatus } from "../constants";
-import type { CurrentRuns } from "../types/build";
+import { ControlMode, JOB_STATUS, JobStatus, OWN_BUILD } from "../constants";
+import type { ActivePipeline, CurrentRuns } from "../types/build";
+import { shortRef } from "../utils/chain";
 import { shortTime } from "../utils/time";
 
+/** 상태 줄에 이름을 적는 GitLab 빌드 수 — 넘으면 "외 N" */
+const OWN_SHOWN = 3;
+
 /** 지금 빌드 중 1건(얼마나 됐는지) + 대기 N개 한 줄. 대기 순번은 맵의 노드 이름 아래에 보인다. */
-export function QueuePanel({ current, error }: { current: CurrentRuns | null; error: string | null }) {
+export function QueuePanel({
+  current,
+  error,
+  ownBuilds = [],
+}: {
+  current: CurrentRuns | null;
+  error: string | null;
+  /** 대기열에 없는 GitLab 빌드 (연쇄 상태가 있는 프로젝트는 뺀 것) */
+  ownBuilds?: (ActivePipeline & { project_name: string })[];
+}) {
   const { theme } = useThemeStore();
   const c = theme.colors;
   const muted = { color: c.textMuted, fontSize: theme.fontSize.sm };
@@ -38,6 +51,28 @@ export function QueuePanel({ current, error }: { current: CurrentRuns | null; er
           </span>
           {building.trigger_project_name && <span style={muted}>원인 {building.trigger_project_name} 릴리스</span>}
         </>
+      )}
+      {ownBuilds.length > 0 && (
+        <span aria-label={OWN_BUILD.title} title={OWN_BUILD.hint} style={{ display: "inline-flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+          <span style={{ color: c.warning, fontSize: theme.fontSize.sm, fontWeight: 700 }}>{OWN_BUILD.title}</span>
+          {ownBuilds.slice(0, OWN_SHOWN).map((p, i) => (
+            <span key={p.project_id}>
+              <b style={{ fontWeight: 700 }}>{p.project_name}</b>
+              <span style={muted}>
+                {" "}
+                {[shortRef(p.ref), OWN_BUILD[p.status]].filter(Boolean).join(" ")}
+                {p.status === "running" && p.started_at && (
+                  <>
+                    {" "}
+                    <Elapsed since={p.started_at} />
+                  </>
+                )}
+                {i < Math.min(ownBuilds.length, OWN_SHOWN) - 1 && ","}
+              </span>
+            </span>
+          ))}
+          {ownBuilds.length > OWN_SHOWN && <span style={muted}>외 {ownBuilds.length - OWN_SHOWN}</span>}
+        </span>
       )}
       {waiting > 0 && (
         <span>

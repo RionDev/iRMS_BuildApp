@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Job } from "../types/build";
-import { activeTriggerIds, activeTriggerNames, countByStatus, nodeCaption, nowStates, runStates } from "./chain";
+import { activeTriggerIds, activeTriggerNames, countByStatus, nodeCaption, nowStates, runStates, ownCaption, shortRef } from "./chain";
 
 const job = (id: number, projectId: number, status: number, triggerId = 6, trigger = "base"): Job => ({
   id,
@@ -85,5 +85,20 @@ describe("nodeCaption — 노드 이름 아래 한마디", () => {
     expect(nodeCaption(undefined, 0, now)).toBe("");
     // 연쇄를 시작시킨 프로젝트
     expect(nodeCaption(undefined, 17, now, true)).toBe("릴리스");
+  });
+});
+
+describe("ownCaption — GitLab 빌드 한마디", () => {
+  const now = Date.UTC(2026, 11, 8, 1, 3, 30); // KST 10:03:30
+  it("브랜치 이름 + 빌드 중(얼마나 됐는지) · 빌드 대기", () => {
+    expect(ownCaption({ ref: "master", status: "running", started_at: "2026-12-08 10:00:00" }, now)).toBe("master 빌드 중 3분");
+    expect(ownCaption({ ref: "develop", status: "running", started_at: "2026-12-08 08:01:00" }, now)).toBe("develop 빌드 중 2시간 2분");
+    expect(ownCaption({ ref: "master", status: "pending", started_at: "2026-12-08 10:00:00" }, now)).toBe("master 빌드 대기");
+    expect(ownCaption({ ref: null, status: "running", started_at: null }, now)).toBe("빌드 중");
+  });
+  it("긴 브랜치 이름은 줄인다", () => {
+    expect(shortRef("feature/very-long-branch-name")).toBe("feature/very-long…");
+    expect(shortRef("master")).toBe("master");
+    expect(shortRef(null)).toBe("");
   });
 });

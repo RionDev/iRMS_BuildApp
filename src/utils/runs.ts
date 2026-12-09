@@ -7,9 +7,9 @@ export function isActive(current: Pick<CurrentRuns, "building" | "waiting"> | nu
   return current !== null && (current.building !== null || current.waiting.length > 0);
 }
 
-/** 자동 새로 고침 주기 — 진행 중 10초, 아니면 30초 */
-export function pollMs(current: Pick<CurrentRuns, "building" | "waiting"> | null): number {
-  return isActive(current) ? POLL_ACTIVE_MS : POLL_IDLE_MS;
+/** 자동 새로 고침 주기 — 진행 중(연쇄 빌드 또는 GitLab 빌드) 10초, 아니면 30초 */
+export function pollMs(current: Pick<CurrentRuns, "building" | "waiting"> | null, ownBuilding = false): number {
+  return isActive(current) || ownBuilding ? POLL_ACTIVE_MS : POLL_IDLE_MS;
 }
 
 /** 기록 한 줄(릴리스 1건)의 요약 상태 */

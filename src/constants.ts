@@ -50,6 +50,14 @@ export const JOB_STATUS_TITLE: Record<number, string> = {
   7: "정지로 바꿔서 대기열에서 빠짐",
 };
 
+/** 프로젝트 자체 빌드(GitLab 파이프라인) — 연쇄 빌드 대기열에 없는 빌드. 사람이 릴리스해서 도는 것 등 */
+export const OWN_BUILD = {
+  title: "GitLab 빌드",
+  running: "빌드 중",
+  pending: "빌드 대기",
+  hint: "연쇄 빌드가 아니라 그 프로젝트의 GitLab 파이프라인이 도는 중입니다 (사람이 릴리스했거나 develop 에 올린 것)",
+} as const;
+
 /** 범례에 보이는 순서 */
 export const JOB_LEGEND_ORDER = [2, 1, 3, 4, 5, 6, 7];
 
@@ -105,12 +113,15 @@ export const GROUP_LABEL: Record<string, string> = {
   "thirdparty-library": "Thirdparty",
 };
 
-/** 연쇄 빌드 화면 자동 새로 고침 — 빌드 중이거나 대기열이 있으면 10초, 아니면 30초 */
+/** 연쇄 빌드 화면 자동 새로 고침 — 빌드 중(연쇄 · GitLab)이거나 대기열이 있으면 10초, 아니면 30초 */
 export const POLL_ACTIVE_MS = 10_000;
 export const POLL_IDLE_MS = 30_000;
 
 /** GitLab 을 읽는 API(룰 비교 · 반영 · 실패 로그)는 apiClient 기본 10초로 모자라 따로 준다 */
 export const GITLAB_TIMEOUT_MS = 120_000;
+
+/** 지금 도는 파이프라인 조회 — 프로젝트마다 GitLab 을 읽으므로 캐시가 식었을 때는 몇 초 걸린다 */
+export const PIPELINES_TIMEOUT_MS = 30_000;
 
 /** 상태를 바꾸는 이유 최대 길이 (BE 와 같게) */
 export const REASON_MAX = 255;

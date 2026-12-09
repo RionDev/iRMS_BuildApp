@@ -1,7 +1,8 @@
 import { useThemeStore } from "@common/stores/themeStore";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode, type RefObject } from "react";
-import { JOB_LEGEND_ORDER, JOB_STATUS, JobStatus, ORIGIN_LABEL, PROJECT_TYPE, PROJECT_TYPE_SHAPE, type NodeShape } from "../constants";
-import { nodeCaption, type NodeState } from "../utils/chain";
+import { JOB_LEGEND_ORDER, JOB_STATUS, JobStatus, ORIGIN_LABEL, OWN_BUILD, PROJECT_TYPE, PROJECT_TYPE_SHAPE, type NodeShape } from "../constants";
+import type { ActivePipeline } from "../types/build";
+import { nodeCaption, ownCaption, shortRef, type NodeState } from "../utils/chain";
 import { mapPalette, type Palette } from "./mapColors";
 import { Shape } from "./TypeGlyph";
 import { fitView, layoutMap, structureKey, zoomAt, type MapEdge, type MapInput, type MapNode, type ViewTransform } from "../utils/forceLayout";
@@ -44,6 +45,7 @@ const STYLE = `
 
 /** 겹쳐 놓은 도구 · 범례가 가리는 만큼 — 맞춤할 때 비켜 준다 */
 const INSET = { top: 30, right: 14, bottom: 58, left: 14 };
+const NO_BUILDS: ReadonlyMap<number, ActivePipeline> = new Map();
 /** 대기 순번을 몇 단계 밝기로 나누나 */
 const WAIT_STEPS = 5;
 const DRAG_THRESHOLD = 4;
@@ -59,8 +61,8 @@ interface Graph {
 }
 
 /** 노드 이름 아래 한마디. "빌드 중 N분" 만 시간이 흐르므로, 그 글자만 30초마다 스스로 다시 그린다 */
-function Caption({ state, rebuildCount, origin }: { state: NodeState | undefined; rebuildCount: number; origin: boolean }) {
-  const building = state?.job.status === JobStatus.BUILDING;
+function Caption({ state, own, rebuildCount, origin }: { state: NodeState | undefined; own: ActivePipeline | undefined; rebuildCount: number; origin: boolean }) {
+  const building = state?.job.status === JobStatus.BUILDING || own?.status === "running";
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!building) return;
@@ -68,7 +70,7 @@ function Caption({ state, rebuildCount, origin }: { state: NodeState | undefined
     const t = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(t);
   }, [building]);
-  return <>{nodeCaption(state, rebuildCount, now, origin)}</>;
+  return <>{own ? ownCaption(own, now) : nodeCaption(state, rebuildCount, now, origin)}</>;
 }
 
 /**
@@ -78,6 +80,7 @@ function Caption({ state, rebuildCount, origin }: { state: NodeState | undefined
 const Scene = memo(function Scene({
   g,
   states,
+  builds,
   origins,
   focus,
   matches,
@@ -88,6 +91,8 @@ const Scene = memo(function Scene({
 }: {
   g: Graph;
   states: ReadonlyMap<number, NodeState>;
+  /** 프로젝트 자체 빌드(GitLab 파이프라인) — 연쇄 상태가 없는 노드에만 칠한다 */
+  builds: ReadonlyMap<number, ActivePipeline>;
   origins: ReadonlySet<number>;
   focus: MapFocus | null;
   matches: ReadonlySet<number> | null;
@@ -229,19 +234,23 @@ const Scene = memo(function Scene({
           const origin = origins.has(n.id);
           const matched = matches?.has(n.id) ?? false;
           const shape = PROJECT_TYPE_SHAPE[n.type]?.shape ?? "circle";
-          const quiet = chainShown && !st && !origin; // 지금 연쇄와 상관없는 노드
+          // 연쇄 빌드 상태가 먼저 — 대기열에 없는 프로젝트만 GitLab 빌드로 칠한다
+          const own = st ? undefined : builds.get(n.id);
+          const ownRunning = own?.status === "running";
+          const quiet = chainShown && !st && !origin && !own; // 지금 연쇄와 상관없는 노드
           const r = quiet ? QUIET_R : n.r;
           const next = st?.order === 1;
-          const color = st?.order !== undefined ? waitColor(st.order) : meta ? pal.tone[meta.tone] : origin ? pal.text : pal.textMuted;
+          const color = own ? pal.tone.warning : st?.order !== undefined ? waitColor(st.order) : meta ? pal.tone[meta.tone] : origin ? pal.text : pal.textMuted;
           // 한마디: 연쇄에 든 노드는 늘, 상관없는 노드는 올리거나(CSS) 골랐을 때만(영향 수)
-          const hasCaption = st !== undefined || origin || n.rebuildCount > 0;
-          const hoverOnly = !st && !origin && !selected;
+          const hasCaption = st !== undefined || origin || own !== undefined || n.rebuildCount > 0;
+          const hoverOnly = !st && !origin && !own && !selected;
           const dim = quiet && !selected;
           const label = [
             n.name,
             PROJECT_TYPE[n.type]?.label,
             meta ? `${meta.label}${st?.order !== undefined ? ` ${st.order}번째` : ""}` : null,
             origin ? ORIGIN_LABEL : null,
+            own ? `${OWN_BUILD.title} ${[shortRef(own.ref), OWN_BUILD[own.status]].filter(Boolean).join(" ")}` : null,
           ]
             .filter(Boolean)
             .join(" · ");
@@ -256,6 +265,7 @@ const Scene = memo(function Scene({
               aria-pressed={selected}
               data-id={n.id}
               data-status={st?.job.status ?? 0}
+              data-own={own?.status}
               transform={`translate(${n.x},${n.y})`}
               opacity={nodeOpacity(n.id)}
               onPointerEnter={() => setHover(n.id)}
@@ -282,6 +292,8 @@ const Scene = memo(function Scene({
                     <circle className="rm-pulse" r={r + 4} fill="none" stroke={color} strokeWidth={1.25} />
                   </>
                 )}
+                {/* GitLab 빌드: 빛 번짐 없이 고리만 — 돌고 있으면 퍼지는 고리, 러너를 기다리면 점선 고리 */}
+                {own && <circle className={ownRunning ? "rm-pulse" : undefined} r={r + 4} fill="none" stroke={color} strokeWidth={1.25} strokeDasharray={ownRunning ? undefined : "2 3"} />}
                 {failed && <circle r={r + pad} fill="none" stroke={color} strokeWidth={1.2} strokeOpacity={0.85} />}
                 {origin && <circle r={r + pad} fill="none" stroke={pal.text} strokeWidth={1.25} strokeOpacity={0.9} />}
                 {next && <circle r={r + pad - 0.5} fill="none" stroke={color} strokeWidth={1.1} strokeOpacity={0.95} />}
@@ -291,7 +303,7 @@ const Scene = memo(function Scene({
                   shape={shape}
                   r={r}
                   fill={color}
-                  fillOpacity={quiet ? 0.16 : meta || origin ? 1 : 0.5}
+                  fillOpacity={quiet ? 0.16 : meta || ownRunning || (origin && !own) ? 1 : 0.5}
                   stroke={quiet ? pal.textMuted : "none"}
                   strokeOpacity={0.7}
                   strokeWidth={1}
@@ -304,7 +316,7 @@ const Scene = memo(function Scene({
                     fontSize={12}
                     fontWeight={600}
                     fill={dim ? pal.textMuted : pal.text}
-                    fillOpacity={dim ? 0.9 : meta || origin || selected ? 1 : 0.85}
+                    fillOpacity={dim ? 0.9 : meta || origin || own || selected ? 1 : 0.85}
                   >
                     {n.name}
                   </text>
@@ -314,9 +326,9 @@ const Scene = memo(function Scene({
                       y={r + 26 + (shape === "diamond" ? 2 : 0)}
                       fontSize={10}
                       fontWeight={next ? 700 : 400}
-                      fill={st && (building || failed || next) ? color : st || origin ? pal.caption : pal.textMuted}
+                      fill={own || (st && (building || failed || next)) ? color : st || origin ? pal.caption : pal.textMuted}
                     >
-                      <Caption state={st} rebuildCount={n.rebuildCount} origin={origin} />
+                      <Caption state={st} own={own} rebuildCount={n.rebuildCount} origin={origin} />
                     </text>
                   )}
                 </g>
@@ -345,6 +357,7 @@ function useStable<T>(value: T, signature: string): T {
 export function RelationMap({
   projects,
   states: statesIn,
+  builds: buildsIn = NO_BUILDS,
   origins: originsIn,
   focus,
   matches,
@@ -357,6 +370,8 @@ export function RelationMap({
 }: {
   projects: MapInput[];
   states: ReadonlyMap<number, NodeState>;
+  /** 프로젝트 자체 빌드 — GitLab 에서 지금 도는 파이프라인 (과거 연쇄를 볼 때는 주지 않는다) */
+  builds?: ReadonlyMap<number, ActivePipeline>;
   /** 연쇄를 시작시킨 프로젝트 */
   origins: ReadonlySet<number>;
   focus: MapFocus | null;
@@ -384,6 +399,12 @@ export function RelationMap({
     statesIn,
     [...statesIn].map(([id, s]) => `${id}:${s.job.id}:${s.job.status}:${s.order ?? ""}:${s.job.started_at ?? ""}`).join("|"),
   );
+  const builds = useStable(
+    buildsIn,
+    [...buildsIn].map(([id, p]) => `${id}:${p.pipeline_id}:${p.status}:${p.ref ?? ""}:${p.started_at ?? ""}`).join("|"),
+  );
+  // 맵에 실제로 칠해지는 GitLab 빌드 수 (연쇄 상태가 있는 노드는 연쇄 상태가 먼저다)
+  const ownCount = useMemo(() => [...builds.keys()].filter((id) => !states.has(id)).length, [builds, states]);
   const origins = useStable(originsIn, [...originsIn].sort((a, b) => a - b).join(","));
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
@@ -644,7 +665,7 @@ export function RelationMap({
         style={{ display: "block", touchAction: "none", userSelect: "none", "--rm-focus": c.primary, "--rm-text": c.text } as CSSProperties}
       >
         <style>{STYLE}</style>
-        <Scene g={g} states={states} origins={origins} focus={focus} matches={matches} pal={pal} viewG={viewG} draggedRef={draggedRef} onSelect={select} />
+        <Scene g={g} states={states} builds={builds} origins={origins} focus={focus} matches={matches} pal={pal} viewG={viewG} draggedRef={draggedRef} onSelect={select} />
       </svg>
 
       {/* 왼쪽 위: 무엇을 보고 있는지 */}
@@ -659,6 +680,12 @@ export function RelationMap({
               {JOB_STATUS[s].label} <b style={{ fontWeight: 700, color: c.text }}>{counts[s]}</b>
             </span>
           ))}
+          {ownCount > 0 && (
+            <span style={chip} title={OWN_BUILD.hint}>
+              <span aria-hidden style={{ width: "7px", height: "7px", borderRadius: "50%", boxSizing: "border-box", border: `1.5px solid ${toneColor.warning}` }} />
+              {OWN_BUILD.title} <b style={{ fontWeight: 700, color: c.text }}>{ownCount}</b>
+            </span>
+          )}
         </span>
         {tools}
       </div>
@@ -703,6 +730,17 @@ export function RelationMap({
             )}
             <span style={legendItem}>{sample("circle", c.textMuted, { fillOpacity: 0.16, stroke: c.textMuted, strokeDasharray: "2 2" })}해당 없음</span>
             <span style={legendItem}>{line(accent, 0.8)}이 연쇄에 걸린 연결</span>
+          </div>
+        )}
+        {ownCount > 0 && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px" }}>
+            <span style={legendItem} title={OWN_BUILD.hint}>
+              <svg width="14" height="12" viewBox="-8 -7 16 14" aria-hidden>
+                <circle r="3.2" fill={toneColor.warning} />
+                <circle r="6" fill="none" stroke={toneColor.warning} strokeWidth="1.1" strokeOpacity="0.7" />
+              </svg>
+              {OWN_BUILD.title} 중 (연쇄 빌드 아님 · 이름 아래에 브랜치)
+            </span>
           </div>
         )}
         <div style={{ display: "flex", flexWrap: "wrap", gap: "3px 12px" }}>

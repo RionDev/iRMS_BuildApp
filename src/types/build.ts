@@ -57,6 +57,24 @@ export interface CurrentRuns {
   waiting: Job[];
 }
 
+/** 프로젝트 자체 빌드 — GitLab 에서 지금 도는 파이프라인 (대기열에 없는 빌드) */
+export interface ActivePipeline {
+  project_id: number;
+  pipeline_id: number;
+  /** 브랜치 · 태그 이름 */
+  ref: string | null;
+  /** running 돌고 있음 / pending 러너를 기다리는 중 */
+  status: "running" | "pending";
+  started_at: string | null;
+}
+
+export interface ActivePipelines {
+  available: boolean;
+  error: string | null;
+  checked_at: string | null;
+  items: ActivePipeline[];
+}
+
 export interface RunCounts {
   waiting: number;
   building: number;

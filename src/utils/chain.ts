@@ -1,6 +1,6 @@
-import { JOB_STATUS, JobStatus } from "../constants";
+import { JOB_STATUS, JobStatus, OWN_BUILD } from "../constants";
 import { parseKst } from "./time";
-import type { CurrentRuns, Job } from "../types/build";
+import type { ActivePipeline, CurrentRuns, Job } from "../types/build";
 
 /** 맵 노드 하나의 연쇄 빌드 상태 */
 export interface NodeState {
@@ -61,6 +61,22 @@ export function countByStatus(states: Map<number, NodeState>): Record<number, nu
   return c;
 }
 
+const minutesText = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}시간 ${min % 60}분` : `${min}분`);
+
+/** 브랜치 이름이 길면 줄인다 (맵 이름표 · 상태 줄) */
+export function shortRef(ref: string | null): string {
+  if (!ref) return "";
+  return ref.length > 18 ? `${ref.slice(0, 17)}…` : ref;
+}
+
+/** GitLab 빌드 한마디 — "master 빌드 중 3분" / "develop 빌드 대기" */
+export function ownCaption(p: Pick<ActivePipeline, "ref" | "status" | "started_at">, nowMs: number): string {
+  const head = [shortRef(p.ref), OWN_BUILD[p.status]].filter(Boolean).join(" ");
+  if (p.status !== "running") return head;
+  const t = parseKst(p.started_at);
+  return t === null ? head : `${head} ${minutesText(Math.max(0, Math.floor((nowMs - t) / 60_000)))}`;
+}
+
 /**
  * 맵 노드 이름 아래 한마디 — "대기 6번째" / "빌드 중 3분" / "성공" …
  * 지금 보는 연쇄와 상관없는 노드는 영향 수("다시 빌드 17"), 그것도 없으면 빈 글.
@@ -73,7 +89,7 @@ export function nodeCaption(state: NodeState | undefined, rebuildCount: number, 
     const t = parseKst(job.started_at ?? job.created_at);
     if (t === null) return "빌드 중";
     const min = Math.max(0, Math.floor((nowMs - t) / 60_000));
-    return min >= 60 ? `빌드 중 ${Math.floor(min / 60)}시간 ${min % 60}분` : `빌드 중 ${min}분`;
+    return `빌드 중 ${minutesText(min)}`;
   }
   return JOB_STATUS[job.status]?.label ?? "";
 }

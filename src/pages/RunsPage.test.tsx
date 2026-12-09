@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as svc from "../services/buildService";
-import type { CurrentRuns, Job, ProjectItem, Run } from "../types/build";
+import type { ActivePipeline, CurrentRuns, Job, ProjectItem, Run } from "../types/build";
 import { RunsPage } from "./RunsPage";
 
 const features = vi.hoisted(() => ({ keys: ["view", "control"] }));
@@ -51,6 +51,9 @@ const current = (o: Partial<CurrentRuns> = {}): CurrentRuns => ({
   ...o,
 });
 
+const pipes = (items: ActivePipeline[]) => ({ available: true, error: null, checked_at: "2026-12-08 10:00:00", items });
+const pipe = (o: Partial<ActivePipeline>): ActivePipeline => ({ project_id: 1, pipeline_id: 870, ref: "master", status: "running", started_at: "2026-12-08 10:00:00", ...o });
+
 const proj = (id: number, name: string, type: number, deps: number[]): ProjectItem => ({
   project_id: id,
   project_name: name,
@@ -77,6 +80,7 @@ beforeEach(() => {
     not_rebuilt: [ref(103, "7zip", 2)],
   });
   vi.mocked(svc.getCurrent).mockResolvedValue(current());
+  vi.mocked(svc.getPipelines).mockResolvedValue(pipes([]));
   vi.mocked(svc.listRuns).mockResolvedValue(
     page([run({}), run({ id: 9, project_name: "zlib", result: 2, job_count: 0, counts: zero, done_at: "2026-12-08 09:00:00" })]),
   );
@@ -477,5 +481,50 @@ describe("연쇄 빌드 — 자동 새로 고침", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("연쇄 빌드 — GitLab 빌드(대기열에 없는 파이프라인)", () => {
+  it("연쇄 빌드가 없어도 GitLab 에서 도는 프로젝트를 맵 · 상태 줄에 보인다", async () => {
+    vi.mocked(svc.getPipelines).mockResolvedValue(pipes([pipe({}), pipe({ project_id: 102, pipeline_id: 871, ref: "develop", status: "pending", started_at: null })]));
+    renderPage();
+    const base = await node("base");
+    await waitFor(() => expect(base).toHaveAttribute("data-own", "running"));
+    expect(base).toHaveAccessibleName(/GitLab 빌드 master 빌드 중/);
+    expect(base.textContent).toMatch(/master 빌드 중 \d/);
+    expect(await node("npsvc")).toHaveAttribute("data-own", "pending");
+    expect((await node("npsvc")).textContent).toContain("develop 빌드 대기");
+    expect(await node("isalens")).not.toHaveAttribute("data-own");
+    const bar = within(screen.getByRole("status", { name: "지금 진행 중" }));
+    expect(bar.getByText("진행 중인 연쇄 빌드가 없습니다.")).toBeInTheDocument();
+    expect(within(bar.getByLabelText("GitLab 빌드")).getByText("base")).toBeInTheDocument();
+    expect(within(screen.getByLabelText("범례")).getByText(/GitLab 빌드 중/)).toBeInTheDocument();
+  });
+
+  it("연쇄 빌드 상태가 있는 프로젝트는 연쇄 상태가 먼저다", async () => {
+    vi.mocked(svc.getCurrent).mockResolvedValue(current({ building: job({ status: 2, done_at: null }) }));
+    vi.mocked(svc.getPipelines).mockResolvedValue(pipes([pipe({ project_id: 100 })]));
+    renderPage();
+    const n = await node("isalens");
+    await waitFor(() => expect(n).toHaveAttribute("data-status", "2"));
+    expect(n).not.toHaveAttribute("data-own");
+    expect(screen.queryByLabelText("GitLab 빌드")).not.toBeInTheDocument();
+  });
+
+  it("과거 릴리스를 고르면 GitLab 빌드를 칠하지 않고, 프로젝트를 고르면 파이프라인 정보를 보인다", async () => {
+    vi.mocked(svc.getPipelines).mockResolvedValue(pipes([pipe({ project_id: 100 })]));
+    renderPage("/runs?project=100");
+    expect(await screen.findByText("파이프라인 #870")).toBeInTheDocument();
+    cleanup();
+    renderPage("/runs?run=10");
+    const n = await node("isalens");
+    await waitFor(() => expect(svc.getPipelines).toHaveBeenCalled());
+    expect(n).not.toHaveAttribute("data-own");
+  });
+
+  it("GitLab 을 못 읽어도 화면은 그대로 뜬다", async () => {
+    vi.mocked(svc.getPipelines).mockRejectedValue(new Error("timeout"));
+    renderPage();
+    expect(await node("base")).not.toHaveAttribute("data-own");
   });
 });

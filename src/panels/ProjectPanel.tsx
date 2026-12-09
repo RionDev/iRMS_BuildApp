@@ -4,8 +4,8 @@ import { Elapsed } from "../components/Elapsed";
 import { StatusBadge } from "../components/StatusBadge";
 import { TypeBadge } from "../components/TypeBadge";
 import { TypeGlyph } from "../components/TypeGlyph";
-import { JOB_STATUS, JOB_STATUS_TITLE, JobStatus } from "../constants";
-import type { Job, ProjectDetail, ProjectRef } from "../types/build";
+import { JOB_STATUS, JOB_STATUS_TITLE, JobStatus, OWN_BUILD } from "../constants";
+import type { ActivePipeline, Job, ProjectDetail, ProjectRef } from "../types/build";
 import type { NodeState } from "../utils/chain";
 import { refName } from "../utils/ruleDiff";
 import { durationText } from "../utils/time";
@@ -123,6 +123,7 @@ export function ProjectPanel({
   known,
   onPick,
   state,
+  own,
   viewLabel,
   backLabel,
   onBack,
@@ -136,6 +137,8 @@ export function ProjectPanel({
   onPick: (id: number | null) => void;
   /** 지금 보고 있는 연쇄에서 이 프로젝트의 상태 */
   state: NodeState | undefined;
+  /** 이 프로젝트에서 지금 도는 GitLab 파이프라인 (없으면 undefined) */
+  own?: ActivePipeline;
   /** 무엇을 보고 있는지 ("지금 진행 중인 연쇄 빌드" / "12-07 05:31 execlens 릴리스") */
   viewLabel: string;
   /** 연쇄 요약으로 되돌아가기 ("execlens 릴리스") — 볼 연쇄가 없으면 null */
@@ -203,6 +206,24 @@ export function ProjectPanel({
             쓰는 것 <span style={thin}>{detail.dependencies.length}개 · 직접 의존</span>
           </h4>
           <RefList label="쓰는 것" refs={detail.dependencies} known={known} onPick={onPick} empty="의존하는 프로젝트가 없습니다." />
+
+          {own && (
+            <>
+              <h4 style={h4} title={OWN_BUILD.hint}>
+                {OWN_BUILD.title} <span style={thin}>연쇄 빌드와 별개로 지금 도는 파이프라인</span>
+              </h4>
+              <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                <StatusBadge meta={{ label: OWN_BUILD[own.status], tone: own.status === "running" ? "warning" : "muted" }} />
+                {own.ref && <span style={{ fontFamily: "monospace" }}>{own.ref}</span>}
+                <span style={muted}>파이프라인 #{own.pipeline_id}</span>
+                {own.status === "running" && own.started_at && (
+                  <span>
+                    <Elapsed since={own.started_at} /> 째
+                  </span>
+                )}
+              </div>
+            </>
+          )}
 
           <h4 style={h4}>{viewLabel}에서</h4>
           {state ? <JobInfo job={state.job} order={state.order} onOpenLog={onOpenLog} /> : <span style={muted}>이 연쇄에 들어 있지 않습니다.</span>}

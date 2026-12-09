@@ -60,6 +60,10 @@ describe("isActive · pollMs — 자동 새로 고침 주기", () => {
     expect(pollMs({ building: null, waiting: [] })).toBe(30_000);
     expect(pollMs(null)).toBe(30_000);
   });
+  it("연쇄 빌드가 없어도 GitLab 빌드가 돌고 있으면 10초", () => {
+    expect(pollMs({ building: null, waiting: [] }, true)).toBe(10_000);
+    expect(pollMs(null, true)).toBe(10_000);
+  });
 });
 
 describe("runState — 기록 한 줄 요약", () => {
