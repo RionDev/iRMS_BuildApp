@@ -1,20 +1,20 @@
 import { Button } from "@common/components/Button";
+import { ConfirmModal } from "@common/components/ConfirmModal";
+import { Icon } from "@common/components/Icon";
+import { StatusBadge } from "@common/components/StatusBadge";
 import { useFeatures } from "@common/hooks/useFeatures";
 import { useThemeStore } from "@common/stores/themeStore";
 import { useState, type ReactNode } from "react";
-import { Card } from "../components/Card";
-import { ConfirmModal } from "../components/ConfirmModal";
-import { StatusBadge } from "../components/StatusBadge";
 import { CONTROL_ACTION, CONTROL_MODE, ControlMode, REASON_MAX, type ControlModeValue } from "../constants";
 import { BUILD_APP, BuildFeature } from "../features";
 import { changeControl } from "../services/buildService";
 import type { Control } from "../types/build";
-import { InputError } from "../utils/error";
+import { errorMessage, InputError } from "../utils/error";
 
 const MODES: ControlModeValue[] = [ControlMode.RUNNING, ControlMode.PAUSED, ControlMode.STOPPED];
 
 /** 그 상태로 바꾸면 무슨 일이 생기는지 (확인 창) */
-function Impact({ from, to, waiting }: { from: ControlModeValue; to: ControlModeValue; waiting: number }) {
+export function impactLines(from: ControlModeValue, to: ControlModeValue, waiting: number): string[] {
   const lines: string[] = [];
   if (to === ControlMode.PAUSED) {
     lines.push("새로 들어오는 릴리스는 대기열에 쌓이기만 하고 빌드하지 않습니다.");
@@ -32,16 +32,13 @@ function Impact({ from, to, waiting }: { from: ControlModeValue; to: ControlMode
     lines.push("정지 중에 건너뛴 릴리스는 따라잡지 않습니다. 필요하면 그 프로젝트를 다시 릴리스하세요.");
   }
   if (to !== ControlMode.RUNNING) lines.push("배포 신호는 멈추지 않고 계속 나갑니다. 멈추는 것은 연쇄 빌드뿐입니다.");
-  return (
-    <ul style={{ margin: "0 0 12px", paddingLeft: "18px" }}>
-      {lines.map((l) => (
-        <li key={l}>{l}</li>
-      ))}
-    </ul>
-  );
+  return lines;
 }
 
-/** 연쇄 빌드 상태(동작 중 · 일시중지 · 정지)와 바꾸는 버튼. 버튼은 control 권한이 있을 때만. */
+/**
+ * 연쇄 빌드 상태 줄 — 한 줄 카드(56px): AutoFlow 상태 · (지금 빌드 중 · 대기) · 마지막 변경 · 단추.
+ * 일시중지 · 정지면 그 아래 색 띠로 영향을 알린다. 단추는 control 권한이 있을 때만, 파란 주 단추는 "다시 켜기" 뿐.
+ */
 export function ControlPanel({
   control,
   waitingCount,
@@ -65,52 +62,74 @@ export function ControlPanel({
     setReason("");
     setTarget(mode);
   };
+  const paused = control?.mode === ControlMode.PAUSED;
+  const stopped = control?.mode === ControlMode.STOPPED;
 
   return (
-    <Card guide="runs-control" style={{ padding: "7px 14px", gap: "6px" }}>
-      <div style={{ display: "flex", gap: "6px 12px", alignItems: "center", flexWrap: "wrap" }}>
-        <b style={{ fontWeight: 700 }}>연쇄 빌드</b>
+    <section
+      aria-label="연쇄 빌드 상태"
+      data-guide="runs-control"
+      style={{ flexShrink: 0, minWidth: 0, background: c.surface, border: `1px solid ${c.border}`, borderRadius: theme.radius.lg, overflow: "hidden", color: c.text }}
+    >
+      <div style={{ height: "56px", display: "flex", alignItems: "center", gap: "10px", padding: "0 16px", fontSize: theme.fontSize.base, whiteSpace: "nowrap", minWidth: 0, overflow: "hidden" }}>
+        <span style={{ fontSize: theme.fontSize.sm, color: c.textMuted }}>AutoFlow</span>
         {control ? <StatusBadge meta={CONTROL_MODE[control.mode]} /> : <span style={{ color: c.textMuted }}>-</span>}
+        <span aria-hidden style={{ width: "1px", height: "20px", background: c.border, flexShrink: 0 }} />
         {children}
-        <span style={{ flex: 1, minWidth: "120px", textAlign: "right", fontSize: theme.fontSize.sm, color: c.textMuted }}>
+        <span
+          title={control?.reason ?? undefined}
+          style={{ flex: 1, minWidth: "80px", textAlign: "right", fontSize: theme.fontSize.sm, color: c.textMuted, overflow: "hidden", textOverflow: "ellipsis" }}
+        >
           {control?.changed_at ? (
             <>
-              마지막으로 바꾼 사람 <b style={{ color: c.text, fontWeight: 600 }}>{control.changed_by ?? "-"}</b> · {control.changed_at}
-              {control.reason && (
-                <>
-                  {" "}
-                  · 이유: <span style={{ color: c.text }}>{control.reason}</span>
-                </>
-              )}
+              마지막 변경 <b style={{ color: c.text, fontWeight: 500 }}>{control.changed_by ?? "-"}</b> · {control.changed_at.slice(0, 16)}
+              {control.reason && ` · ${control.reason}`}
             </>
           ) : (
             "바꾼 기록이 없습니다."
           )}
         </span>
         {control && can(BuildFeature.CONTROL) && (
-          <span data-guide="runs-control-buttons" style={{ display: "inline-flex", gap: "6px" }}>
+          <span data-guide="runs-control-buttons" style={{ display: "inline-flex", gap: "8px", flexShrink: 0 }}>
             {MODES.filter((m) => m !== control.mode).map((m) => (
-              <Button key={m} type="button" variant={m === ControlMode.RUNNING ? "primary" : "secondary"} onClick={() => open(m)} style={{ padding: "4px 12px" }}>
+              <Button key={m} type="button" variant={m === ControlMode.RUNNING ? "primary" : "secondary"} onClick={() => open(m)}>
                 {CONTROL_ACTION[m]}
               </Button>
             ))}
           </span>
         )}
       </div>
-      {control && control.mode !== ControlMode.RUNNING && (
-        <span role="status" style={{ fontSize: theme.fontSize.sm, color: control.mode === ControlMode.STOPPED ? c.danger : c.warning }}>
-          {control.mode === ControlMode.PAUSED
+      {(paused || stopped) && (
+        <div
+          role="status"
+          style={{
+            minHeight: "40px",
+            display: "flex",
+            alignItems: "center",
+            gap: "8px",
+            padding: "6px 16px",
+            boxSizing: "border-box",
+            borderTop: `1px solid ${c.border}`,
+            background: stopped ? c.dangerSoft : c.warningSoft,
+            color: stopped ? c.dangerSoftText : c.warningSoftText,
+            fontSize: theme.fontSize.sm,
+          }}
+        >
+          <Icon name="alert" />
+          {paused
             ? "일시중지 중 — 새 릴리스는 대기열에 쌓이고, 다시 켜면 이어서 빌드합니다."
             : "정지 중 — 새 릴리스는 건너뜁니다. 다시 켜도 건너뛴 릴리스는 따라잡지 않습니다."}{" "}
           배포 신호는 계속 나갑니다.
-        </span>
+        </div>
       )}
       {control && target !== null && (
         <ConfirmModal
           isOpen
           title={`연쇄 빌드 ${CONTROL_ACTION[target]}`}
           confirmLabel={CONTROL_ACTION[target]}
+          danger={target === ControlMode.STOPPED}
           confirmDisabled={reason.trim() === ""}
+          formatError={errorMessage}
           onClose={() => setTarget(null)}
           onConfirm={async () => {
             const text = reason.trim();
@@ -123,39 +142,55 @@ export function ControlPanel({
             }
           }}
         >
-          <p style={{ margin: "0 0 8px" }}>
-            <StatusBadge meta={CONTROL_MODE[control.mode]} /> → <StatusBadge meta={CONTROL_MODE[target]} />
-          </p>
-          <Impact from={control.mode} to={target} waiting={waitingCount} />
-          <label htmlFor="control-reason" style={{ display: "block", marginBottom: "4px" }}>
-            이유 (필수 · 다른 사람에게 그대로 보입니다)
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
+            <StatusBadge meta={CONTROL_MODE[control.mode]} />
+            <span style={{ color: c.textMuted }}>→</span>
+            <StatusBadge meta={CONTROL_MODE[target]} />
+          </div>
+          <ul
+            style={{
+              margin: "0 0 14px",
+              padding: "10px 12px 10px 28px",
+              background: c.primarySoft,
+              color: c.primarySoftText,
+              borderRadius: theme.radius.md,
+              fontSize: theme.fontSize.sm,
+              lineHeight: 1.7,
+            }}
+          >
+            {impactLines(control.mode, target, waitingCount).map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+          <label htmlFor="control-reason" style={{ display: "block", marginBottom: "4px", fontSize: theme.fontSize.sm, fontWeight: 600 }}>
+            이유 <span style={{ color: c.textMuted, fontWeight: 400 }}>필수 · 다른 사람에게 그대로 보입니다</span>
           </label>
           <textarea
             id="control-reason"
             value={reason}
             maxLength={REASON_MAX}
             rows={3}
-            autoFocus
             onChange={(e) => setReason(e.target.value)}
             placeholder="예: GitLab 러너 점검 (14시까지)"
             style={{
               width: "100%",
               boxSizing: "border-box",
-              padding: "8px",
+              padding: "8px 10px",
               resize: "vertical",
               border: `1px solid ${c.border}`,
-              borderRadius: theme.radius.sm,
+              borderRadius: theme.radius.md,
               background: c.surface,
               color: c.text,
               fontFamily: theme.fontFamily,
               fontSize: theme.fontSize.base,
             }}
           />
-          <span style={{ fontSize: theme.fontSize.sm, color: c.textMuted }}>
+          <span style={{ display: "block", textAlign: "right", fontSize: theme.fontSize.sm, color: c.textMuted }}>
+            {reason.trim() === "" ? "이유를 적으면 누를 수 있습니다 · " : ""}
             {reason.length} / {REASON_MAX}
           </span>
         </ConfirmModal>
       )}
-    </Card>
+    </section>
   );
 }

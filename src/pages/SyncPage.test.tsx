@@ -82,7 +82,7 @@ describe("프로젝트 등록", () => {
     expect(screen.getByText("AutoFlow 가 다음 릴리스부터 이 내용으로 연쇄 빌드합니다.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "반영" }));
     await waitFor(() => expect(svc.applySync).toHaveBeenCalledWith([{ project_id: 10, kind: "deps" }]));
-    expect(await screen.findByText("GitLab 값이 바뀌었습니다. 다시 비교해 주세요")).toBeInTheDocument();
+    expect(await screen.findByText(/GitLab 값이 바뀌었습니다. 다시 비교해 주세요/)).toBeInTheDocument();
     expect(screen.getByText("반영하지 못함 1개")).toBeInTheDocument();
   });
 
@@ -97,6 +97,30 @@ describe("프로젝트 등록", () => {
     fireEvent.click(screen.getByRole("button", { name: "반영 (1)" }));
     fireEvent.click(screen.getByRole("button", { name: "반영" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("반영하면 순환 의존이 생깁니다: a → b → a");
+  });
+
+  it("머리 칸으로 반영할 수 있는 줄을 한꺼번에 고르고 푼다 (확인 필요 줄은 자물쇠)", async () => {
+    vi.mocked(svc.getSyncDiff).mockResolvedValue(diff({ items: [...diff().items, item({ project_id: 12, project_name: "ixtemod", kind: "add", db: null })] }));
+    renderPage();
+    await screen.findByText("ixtemod");
+    expect(screen.getByRole("img", { name: /반영할 수 없음 — master 에 CMakeLists.txt 가 없습니다/ })).toBeInTheDocument();
+    const all = screen.getByLabelText("반영할 수 있는 줄 모두 고르기");
+    fireEvent.click(all);
+    expect(screen.getByLabelText("ixtepe 반영")).toBeChecked();
+    expect(screen.getByLabelText("ixtemod 반영")).toBeChecked();
+    expect(screen.getByRole("button", { name: "반영 (2)" })).toBeEnabled();
+    fireEvent.click(all);
+    expect(screen.getByLabelText("ixtepe 반영")).not.toBeChecked();
+    expect(screen.getByText(/저절로 반영되는 것은 없습니다/)).toBeInTheDocument();
+  });
+
+  it("비교를 못 읽으면 실패 띠와 다시 시도", async () => {
+    vi.mocked(svc.getSyncDiff).mockRejectedValueOnce(new Error("x"));
+    renderPage();
+    expect(await screen.findByText(/목록을 불러오지 못했습니다/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    await waitFor(() => expect(svc.getSyncDiff).toHaveBeenLastCalledWith(true));
+    expect(await screen.findByText("ixtepe")).toBeInTheDocument();
   });
 
   it("다른 점이 없으면 'GitLab 과 같습니다' 와 마지막 비교 시각", async () => {

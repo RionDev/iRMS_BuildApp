@@ -31,15 +31,13 @@ const syncIcon = svg([
   <path key="c" d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />,
 ]);
 
-/** 왼쪽 메뉴. 연쇄 빌드는 조회(view) 권한으로, 프로젝트 등록는 rule_sync 가 있을 때만. */
+/** 왼쪽 메뉴 — 빌드 현황(연쇄 빌드: view 권한) · 빌드 설정(프로젝트 등록: rule_sync 권한). 머리 띠는 "묶음 › 화면" 으로 보인다 */
 export function useBuildNavItems(): SidebarItem[] {
   const { can } = useFeatures(BUILD_APP);
   return useMemo(() => {
     const items: SidebarItem[] = [];
-    if (can(BuildFeature.VIEW)) {
-      items.push({ label: "연쇄 빌드", to: "/runs", icon: runsIcon });
-    }
-    if (can(BuildFeature.RULE_SYNC)) items.push({ label: "프로젝트 등록", to: "/sync", icon: syncIcon });
+    if (can(BuildFeature.VIEW)) items.push({ label: "빌드 현황", children: [{ label: "연쇄 빌드", to: "/runs", icon: runsIcon }] });
+    if (can(BuildFeature.RULE_SYNC)) items.push({ label: "빌드 설정", children: [{ label: "프로젝트 등록", to: "/sync", icon: syncIcon }] });
     return items;
   }, [can]);
 }

@@ -1,3 +1,4 @@
+import { ErrorBanner } from "@common/components/ErrorBanner";
 import type { GuideConfig } from "@common/components/GuideTour";
 import { SearchInput } from "@common/components/SearchInput";
 import { usePagedNav } from "@common/hooks/usePagedNav";
@@ -31,13 +32,13 @@ const NARROW_PX = 1100;
 const ROOMY_PX = 1360;
 
 const RUNS_GUIDE: GuideConfig = {
-  id: "build/runs@7",
+  id: "build/runs@8",
   steps: [
-    { target: "sidebar", title: "메뉴", body: "연쇄 빌드가 기본 화면이고, 권한이 있으면 프로젝트 등록가 보입니다." },
-    { target: "runs-control", title: "연쇄 빌드 상태", body: "AutoFlow 연쇄 빌드가 동작 중인지, 일시중지나 정지인지 보여 줍니다. 마지막으로 누가 언제 왜 바꿨는지와, 지금 빌드 중인 프로젝트 · 대기 수도 여기 있습니다." },
+    { target: "sidebar", title: "메뉴", body: "빌드 현황의 연쇄 빌드가 기본 화면이고, 권한이 있으면 빌드 설정에 프로젝트 등록이 보입니다." },
+    { target: "runs-control", title: "연쇄 빌드 상태", body: "AutoFlow 연쇄 빌드가 동작 중인지, 일시중지나 정지인지 한 줄로 보여 줍니다. 지금 빌드 중인 프로젝트 · 대기 수와, 마지막으로 누가 언제 왜 바꿨는지도 같은 줄에 있습니다. 일시중지 · 정지면 아래에 색 띠로 영향을 알립니다." },
     { target: "runs-control-buttons", title: "상태 바꾸기", body: "일시중지는 새 릴리스를 대기열에 쌓아 두고, 정지는 대기 중인 것을 취소하고 새 릴리스를 건너뜁니다. 어느 쪽이든 지금 빌드 중인 것은 끝까지 가고 배포 신호는 계속 나갑니다. 바꿀 때 이유를 적어야 합니다." },
     { target: "runs-rail", title: "기록", body: "맨 위 '지금' 은 진행 중인 연쇄 빌드, 그 아래는 지난 릴리스입니다. 항목을 누르면 오른쪽 맵이 그때의 결과로 칠해지고, 다시 빌드된 프로젝트 목록이 맵 오른쪽에 뜹니다. 가는 막대는 성공 · 실패 비율이고 왼쪽 빨간 선은 실패가 있다는 표시입니다. 위아래 화살표로 옮기고 Enter 로 고릅니다." },
-    { target: "runs-map", title: "의존 관계 맵", body: "점 하나가 프로젝트, 선이 의존입니다. 모양은 유형, 크기는 릴리스되면 다시 빌드되는 프로젝트 수, 색은 연쇄 빌드 상태(빌드 중 · 대기 · 성공 · 실패 …)이고 이름 아래에 대기 순번 · 빌드 시간이 붙습니다. 연쇄 빌드가 아니어도 GitLab 에서 빌드가 돌고 있는 프로젝트는 퍼지는 고리와 함께 'master 빌드 중 3분' 처럼 브랜치 이름이 붙습니다. 대기 중인 프로젝트는 곧 돌 차례일수록 선명하고, 다음 차례에는 고리와 '다음' 이 붙습니다. 끌어서 옮기고 휠로 확대합니다. 점을 누르면 그 프로젝트가 릴리스될 때 다시 빌드되는 프로젝트가 나오고, 실패한 프로젝트는 '로그 보기' 로 넓은 창에서 로그를 봅니다." },
+    { target: "runs-map", title: "의존 관계 맵", body: "왼쪽 '바탕' 칸이 아무것도 쓰지 않는 프로젝트이고, 오른쪽 칸으로 갈수록 그것을 쓰는 프로젝트입니다(1단계, 2단계 …). 아무와도 이어지지 않은 프로젝트는 맨 아래 '의존 없음' 줄에 있습니다. 점 하나가 프로젝트, 선이 의존입니다. 모양은 유형, 크기는 릴리스되면 다시 빌드되는 프로젝트 수, 색은 연쇄 빌드 상태(빌드 중 · 대기 · 성공 · 실패 …)이고 이름 아래에 대기 순번 · 빌드 시간이 붙습니다. 연쇄 빌드가 아니어도 GitLab 에서 빌드가 돌고 있는 프로젝트는 퍼지는 고리와 함께 'master 빌드 중 3분' 처럼 브랜치 이름이 붙습니다. 대기 중인 프로젝트는 곧 돌 차례일수록 선명하고, 다음 차례에는 고리와 '다음' 이 붙습니다. 끌어서 옮기고 휠로 확대하며, 위 줄의 '맞춤' · '전체 화면' 을 씁니다. 범례는 맵 아래에 있습니다. 점을 누르면 그 프로젝트가 릴리스될 때 다시 빌드되는 프로젝트가 나오고, 실패한 프로젝트는 '로그 보기' 로 넓은 창에서 로그를 봅니다." },
     { target: "runs-search", title: "프로젝트 찾기", body: "이름을 입력하면 맞는 점만 밝게 남고, Enter 를 누르면 첫 번째 것을 고릅니다." },
   ],
 };
@@ -126,7 +127,8 @@ export function RunsPage() {
   // ── 맵: 룰(프로젝트 · 의존)은 한 번만 읽는다. 상태만 바뀌는 새로 고침에는 배치가 그대로다 ──
   const [projects, setProjects] = useState<ProjectItem[] | null>(null);
   const [projectsError, setProjectsError] = useState<string | null>(null);
-  useEffect(() => {
+  const loadProjects = useCallback(() => {
+    setProjectsError(null);
     listProjects()
       .then((p) => {
         setProjects(p.items);
@@ -134,6 +136,7 @@ export function RunsPage() {
       })
       .catch((e: unknown) => setProjectsError(loadFailText(e)));
   }, []);
+  useEffect(() => loadProjects(), [loadProjects]);
   const typeById = useMemo(() => new Map((projects ?? []).map((p) => [p.project_id, p.project_type])), [projects]);
   const nameById = useMemo(() => new Map((projects ?? []).map((p) => [p.project_id, p.project_name])), [projects]);
   const known = useMemo(() => new Set(typeById.keys()), [typeById]);
@@ -308,18 +311,14 @@ export function RunsPage() {
   const startedAt = viewId !== null ? (viewRun?.created_at ?? viewJobs?.[0]?.created_at ?? null) : (chainJobs?.[0]?.created_at ?? null);
 
   return (
-    <PageShell title="연쇄 빌드" guide={RUNS_GUIDE}>
+    <PageShell title="연쇄 빌드" description="릴리스가 나면 그 프로젝트를 쓰는 프로젝트를 AutoFlow 가 차례로 다시 빌드합니다" guide={RUNS_GUIDE}>
       <ControlPanel control={current?.control ?? null} waitingCount={current?.waiting.length ?? 0} onChanged={() => void refreshAll()}>
         <QueuePanel current={current} error={currentError} ownBuilds={ownBuilds} />
       </ControlPanel>
 
-      {projectsError && (
-        <span role="alert" style={{ color: c.danger }}>
-          {projectsError}
-        </span>
-      )}
+      {projectsError && <ErrorBanner inCard={false} onRetry={loadProjects}>{projectsError}</ErrorBanner>}
 
-      {/* 기록 레일과 맵을 한 판 위에 — 같은 바탕, 화면의 나머지 높이를 채운다 */}
+      {/* 기록 레일과 맵을 한 카드 위에 — 화면의 나머지 높이를 채운다 */}
       <div
         ref={boardRef}
         style={{
@@ -329,7 +328,8 @@ export function RunsPage() {
           minHeight: narrow ? "640px" : "520px",
           minWidth: 0,
           overflow: "hidden",
-          background: pal.mapBg,
+          background: c.surface,
+          border: `1px solid ${c.border}`,
           borderRadius: theme.radius.lg,
         }}
       >
@@ -399,7 +399,7 @@ export function RunsPage() {
                 }
                 if (e.key === "Escape") setSearch("");
               }}
-              style={{ width: "150px", padding: "3px 8px", fontSize: "11px" }}
+              style={{ width: "180px" }}
             />
           }
           panel={
@@ -412,6 +412,7 @@ export function RunsPage() {
                 known={known}
                 onPick={pick}
                 state={states.get(selectedId)}
+                origin={origins.has(selectedId)}
                 own={builds.get(selectedId)}
                 viewLabel={viewLabel}
                 backLabel={hasChain ? `${chainTitle} 릴리스` : null}

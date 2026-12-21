@@ -1,3 +1,4 @@
+import { Button } from "@common/components/Button";
 import { useThemeStore } from "@common/stores/themeStore";
 import { useMemo, type CSSProperties } from "react";
 import { Card } from "../components/Card";
@@ -59,15 +60,7 @@ export function ChainPanel({
         <div style={{ display: "flex", gap: "8px", alignItems: "baseline" }}>
           <h2 style={{ margin: 0, fontSize: theme.fontSize.xl, ...cell }}>{title} 릴리스</h2>
           {refName && <span style={{ ...muted, fontFamily: "ui-monospace, Menlo, Consolas, monospace", fontSize: theme.fontSize.xs }}>{refName}</span>}
-          <button
-            type="button"
-            aria-label="요약 닫기"
-            title="닫기 (기록에서 다시 누르면 열립니다)"
-            onClick={onClose}
-            style={{ marginLeft: "auto", border: "none", background: "none", color: c.textMuted, cursor: "pointer", fontSize: theme.fontSize.lg, padding: "0 4px" }}
-          >
-            ✕
-          </button>
+          <Button type="button" variant="ghost" size="sm" icon="x" aria-label="요약 닫기" title="닫기 (기록에서 다시 누르면 열립니다)" onClick={onClose} style={{ marginLeft: "auto" }} />
         </div>
         <span style={{ ...muted, ...num }}>
           {startedAt ? `${shortTime(startedAt)} 시작` : "-"} · {span}
@@ -134,25 +127,9 @@ export function ChainPanel({
                   <div style={{ display: "flex", gap: "8px", alignItems: "baseline", padding: "0 12px 6px 46px" }}>
                     {j.message && <span style={{ color: failed ? c.danger : c.textMuted, minWidth: 0, overflowWrap: "anywhere" }}>{j.message}</span>}
                     {j.has_log && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenLog(j)}
-                        aria-label={`${j.project_name} 로그 보기`}
-                        style={{
-                          marginLeft: "auto",
-                          flexShrink: 0,
-                          border: `1px solid ${c.borderStrong}`,
-                          background: "none",
-                          color: c.text,
-                          borderRadius: theme.radius.sm,
-                          padding: "1px 8px",
-                          fontFamily: theme.fontFamily,
-                          fontSize: theme.fontSize.sm,
-                          cursor: "pointer",
-                        }}
-                      >
+                      <Button type="button" variant="secondary" size="sm" onClick={() => onOpenLog(j)} aria-label={`${j.project_name} 로그 보기`} style={{ marginLeft: "auto", flexShrink: 0 }}>
                         로그 보기
-                      </button>
+                      </Button>
                     )}
                   </div>
                 )}

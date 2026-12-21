@@ -1,6 +1,6 @@
 import { useThemeStore } from "@common/stores/themeStore";
 import { Elapsed } from "../components/Elapsed";
-import { StatusBadge } from "../components/StatusBadge";
+import { StatusBadge } from "@common/components/StatusBadge";
 import { ControlMode, JOB_STATUS, JobStatus, OWN_BUILD } from "../constants";
 import type { ActivePipeline, CurrentRuns } from "../types/build";
 import { shortRef } from "../utils/chain";
@@ -9,7 +9,7 @@ import { shortTime } from "../utils/time";
 /** 상태 줄에 이름을 적는 GitLab 빌드 수 — 넘으면 "외 N" */
 const OWN_SHOWN = 3;
 
-/** 지금 빌드 중 1건(얼마나 됐는지) + 대기 N개 한 줄. 대기 순번은 맵의 노드 이름 아래에 보인다. */
+/** 지금 빌드 중 1건(얼마나 됐는지) + 대기 N개 한 줄. 대기 순번은 맵의 노드 이름 아래에, 원인은 기록 레일 "지금" 에 보인다. */
 export function QueuePanel({
   current,
   error,
@@ -32,7 +32,7 @@ export function QueuePanel({
       role="status"
       aria-label="지금 진행 중"
       data-guide="runs-current"
-      style={{ display: "flex", gap: "4px 10px", alignItems: "center", flexWrap: "wrap", fontSize: theme.fontSize.base, color: c.text }}
+      style={{ display: "flex", flex: "0 1 auto", gap: "10px", alignItems: "center", flexWrap: "nowrap", minWidth: 0, overflow: "hidden", fontSize: theme.fontSize.base, color: c.text, whiteSpace: "nowrap" }}
     >
       {error && (
         <span role="alert" style={{ color: c.danger, fontSize: theme.fontSize.sm }}>
@@ -44,17 +44,16 @@ export function QueuePanel({
       {building && (
         <>
           <StatusBadge meta={JOB_STATUS[JobStatus.BUILDING]} />
-          <b style={{ fontWeight: 700 }}>{building.project_name}</b>
+          <b style={{ fontWeight: 600 }}>{building.project_name}</b>
           {building.version && <span style={{ fontFamily: "monospace" }}>{building.version}</span>}
-          <span title={`시작 ${shortTime(building.started_at)} — 버전 올림부터 master 파이프라인이 끝날 때까지. 오래 멈춰 있으면 GitLab CI 쪽을 확인하세요.`}>
+          <span style={muted} title={`시작 ${shortTime(building.started_at)} — 버전 올림부터 master 파이프라인이 끝날 때까지. 오래 멈춰 있으면 GitLab CI 쪽을 확인하세요.`}>
             <Elapsed since={building.started_at ?? building.created_at} /> 째
           </span>
-          {building.trigger_project_name && <span style={muted}>원인 {building.trigger_project_name} 릴리스</span>}
         </>
       )}
       {ownBuilds.length > 0 && (
         <span aria-label={OWN_BUILD.title} title={OWN_BUILD.hint} style={{ display: "inline-flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ color: c.warning, fontSize: theme.fontSize.sm, fontWeight: 700 }}>{OWN_BUILD.title}</span>
+          <StatusBadge tone="warning">{OWN_BUILD.title}</StatusBadge>
           {ownBuilds.slice(0, OWN_SHOWN).map((p, i) => (
             <span key={p.project_id}>
               <b style={{ fontWeight: 700 }}>{p.project_name}</b>
@@ -75,8 +74,9 @@ export function QueuePanel({
         </span>
       )}
       {waiting > 0 && (
-        <span>
-          <StatusBadge meta={JOB_STATUS[JobStatus.WAITING]} /> <b style={{ fontWeight: 700 }}>{waiting}개</b>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+          {(building || ownBuilds.length > 0) && <span aria-hidden style={{ width: "1px", height: "20px", background: c.border }} />}
+          <StatusBadge meta={JOB_STATUS[JobStatus.WAITING]} /> <b style={{ fontWeight: 600 }}>{waiting}개</b>
           <span style={muted}>
             {" "}
 {current?.control.mode === ControlMode.PAUSED && " — 일시중지 중이라 다시 켤 때까지 기다립니다"}

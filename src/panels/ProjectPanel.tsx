@@ -1,7 +1,8 @@
+import { Button } from "@common/components/Button";
+import { StatusBadge } from "@common/components/StatusBadge";
 import { useThemeStore } from "@common/stores/themeStore";
 import { Card } from "../components/Card";
 import { Elapsed } from "../components/Elapsed";
-import { StatusBadge } from "../components/StatusBadge";
 import { TypeBadge } from "../components/TypeBadge";
 import { TypeGlyph } from "../components/TypeGlyph";
 import { JOB_STATUS, JOB_STATUS_TITLE, JobStatus, OWN_BUILD } from "../constants";
@@ -92,23 +93,9 @@ function JobInfo({ job, order, onOpenLog }: { job: Job; order?: number; onOpenLo
       </div>
       {job.message && <span style={{ color: job.status === JobStatus.FAILED ? c.danger : c.textMuted }}>{job.message}</span>}
       {job.has_log && (
-        <button
-          type="button"
-          onClick={() => onOpenLog(job)}
-          style={{
-            alignSelf: "flex-start",
-            border: `1px solid ${c.borderStrong}`,
-            background: c.surface,
-            color: c.text,
-            borderRadius: theme.radius.sm,
-            padding: "2px 10px",
-            fontSize: theme.fontSize.sm,
-            fontFamily: theme.fontFamily,
-            cursor: "pointer",
-          }}
-        >
+        <Button type="button" variant="secondary" size="sm" style={{ alignSelf: "flex-start" }} onClick={() => onOpenLog(job)}>
           로그 보기
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -123,6 +110,7 @@ export function ProjectPanel({
   known,
   onPick,
   state,
+  origin = false,
   own,
   viewLabel,
   backLabel,
@@ -137,6 +125,8 @@ export function ProjectPanel({
   onPick: (id: number | null) => void;
   /** 지금 보고 있는 연쇄에서 이 프로젝트의 상태 */
   state: NodeState | undefined;
+  /** 지금 보는 연쇄의 원인(릴리스한 프로젝트)인가 */
+  origin?: boolean;
   /** 이 프로젝트에서 지금 도는 GitLab 파이프라인 (없으면 undefined) */
   own?: ActivePipeline;
   /** 무엇을 보고 있는지 ("지금 진행 중인 연쇄 빌드" / "12-07 05:31 execlens 릴리스") */
@@ -176,16 +166,17 @@ export function ProjectPanel({
           <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
             <h2 style={{ margin: 0, fontSize: theme.fontSize.xl }}>{refName(detail.project)}</h2>
             <TypeBadge type={detail.project.project_type} />
-            <button
-              type="button"
-              aria-label="선택 해제"
-              title="선택 해제"
-              onClick={() => onPick(null)}
-              style={{ marginLeft: "auto", border: "none", background: "none", color: c.textMuted, cursor: "pointer", fontSize: theme.fontSize.lg, padding: "2px 4px" }}
-            >
-              ✕
-            </button>
+            <Button type="button" variant="ghost" size="sm" icon="x" aria-label="선택 해제" title="선택 해제" onClick={() => onPick(null)} style={{ marginLeft: "auto" }} />
           </div>
+
+          <h4 style={h4}>
+            지금 상태 <span style={thin}>{viewLabel}</span>
+          </h4>
+          {state ? (
+            <JobInfo job={state.job} order={state.order} onOpenLog={onOpenLog} />
+          ) : (
+            <span style={muted}>{origin ? "이 릴리스의 원인입니다." : "이 연쇄에 들어 있지 않습니다."}</span>
+          )}
 
           <h4 style={h4}>
             릴리스되면 다시 빌드 <span style={thin}>{detail.rebuild_order.length}개 · 번호 순서대로</span>
@@ -225,8 +216,6 @@ export function ProjectPanel({
             </>
           )}
 
-          <h4 style={h4}>{viewLabel}에서</h4>
-          {state ? <JobInfo job={state.job} order={state.order} onOpenLog={onOpenLog} /> : <span style={muted}>이 연쇄에 들어 있지 않습니다.</span>}
         </>
       )}
     </Card>

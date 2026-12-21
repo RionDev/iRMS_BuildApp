@@ -1,3 +1,4 @@
+import { Button } from "@common/components/Button";
 import { useThemeStore } from "@common/stores/themeStore";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode, type RefObject } from "react";
 import { JOB_LEGEND_ORDER, JOB_STATUS, JobStatus, ORIGIN_LABEL, OWN_BUILD, PROJECT_TYPE, PROJECT_TYPE_SHAPE, type NodeShape } from "../constants";
@@ -5,7 +6,7 @@ import type { ActivePipeline } from "../types/build";
 import { nodeCaption, ownCaption, shortRef, type NodeState } from "../utils/chain";
 import { mapPalette, type Palette } from "./mapColors";
 import { Shape } from "./TypeGlyph";
-import { fitView, layoutMap, structureKey, zoomAt, type MapEdge, type MapInput, type MapNode, type ViewTransform } from "../utils/forceLayout";
+import { COLUMN_LABEL_Y, fitView, layoutMap, structureKey, zoomAt, type MapEdge, type MapInput, type MapLayout, type MapNode, type ViewTransform } from "../utils/mapLayout";
 
 /** 선택한 프로젝트와의 관계 — 없으면(null) 아무것도 고르지 않은 상태 */
 export interface MapFocus {
@@ -43,14 +44,14 @@ const STYLE = `
 @media (prefers-reduced-motion: reduce) { .rm-pulse { animation: none; opacity: 0; will-change: auto; } .rm-flow { animation: none; } }
 `;
 
-/** 겹쳐 놓은 도구 · 범례가 가리는 만큼 — 맞춤할 때 비켜 준다 */
-const INSET = { top: 30, right: 14, bottom: 58, left: 14 };
+/** 맞춤할 때 둘레 여백 (도구 줄 · 범례는 맵 밖 위 · 아래 띠라 가리지 않는다) */
+const INSET = { top: 14, right: 18, bottom: 14, left: 18 };
 const NO_BUILDS: ReadonlyMap<number, ActivePipeline> = new Map();
 /** 대기 순번을 몇 단계 밝기로 나누나 */
 const WAIT_STEPS = 5;
 const DRAG_THRESHOLD = 4;
-/** 오른쪽 정보 패널 폭 (여백 포함) */
-const PANEL_W = 322;
+/** 오른쪽에 떠 있는 정보 패널 폭 (여백 포함) */
+const PANEL_W = 332;
 /** 연쇄와 상관없는 노드의 크기 (가장 작은 단계) */
 const QUIET_R = 6;
 const mix = (a: string, pct: number, b: string) => `color-mix(in srgb, ${a} ${pct}%, ${b})`;
@@ -58,6 +59,15 @@ const mix = (a: string, pct: number, b: string) => `color-mix(in srgb, ${a} ${pc
 interface Graph {
   nodes: MapNode[];
   edges: MapEdge[];
+  columns: MapLayout["columns"];
+  isolatedRow: MapLayout["isolatedRow"];
+  bounds: MapLayout["bounds"];
+}
+
+/** 의존 대상 → 쓰는 프로젝트를 잇는 곡선 (왼쪽 칸 → 오른쪽 칸으로 흐르게 가로로 휜다) */
+function curve(a: MapNode, b: MapNode): string {
+  const m = (b.x - a.x) / 2;
+  return `M${a.x},${a.y} C${a.x + m},${a.y} ${b.x - m},${b.y} ${b.x},${b.y}`;
 }
 
 /** 노드 이름 아래 한마디. "빌드 중 N분" 만 시간이 흐르므로, 그 글자만 30초마다 스스로 다시 그린다 */
@@ -131,7 +141,7 @@ const Scene = memo(function Scene({
         el.classList.toggle("rm-hi", nid === id || (near?.has(nid) ?? false));
         el.classList.toggle("rm-hov", nid === id);
       });
-      root.querySelectorAll<SVGLineElement>(".rm-e").forEach((el) => {
+      root.querySelectorAll<SVGPathElement>(".rm-e").forEach((el) => {
         el.classList.toggle("rm-hi", Number(el.dataset.from) === id || Number(el.dataset.to) === id);
       });
     },
@@ -170,6 +180,27 @@ const Scene = memo(function Scene({
         </radialGradient>
       </defs>
       <g ref={viewG} className="rm-view">
+        {/* 칸 머리 · 의존 없음 줄 — 배치 단계를 읽는 길잡이. 흐린 작은 글씨 */}
+        <g aria-hidden style={{ pointerEvents: "none" }} fill={pal.textMuted} fontSize={11}>
+          {/* 글자는 노드처럼 확대 · 축소해도 덜 변하게(.rm-s) */}
+          {g.columns.map((col) => (
+            <g key={col.label} transform={`translate(${col.x},${COLUMN_LABEL_Y})`}>
+              <text className="rm-s" textAnchor="middle" fillOpacity={0.9}>
+                {col.label}
+              </text>
+            </g>
+          ))}
+          {g.isolatedRow && (
+            <>
+              <line x1={g.bounds.minX} x2={g.bounds.maxX} y1={g.isolatedRow.y} y2={g.isolatedRow.y} stroke={pal.textMuted} strokeOpacity={0.25} vectorEffect="non-scaling-stroke" />
+              <g transform={`translate(${g.bounds.minX},${g.isolatedRow.y + 16})`}>
+                <text className="rm-s" fillOpacity={0.9}>
+                  의존 없음
+                </text>
+              </g>
+            </>
+          )}
+        </g>
         <g fill="none" strokeLinecap="round">
           {g.edges.map((e) => {
             const a = nodeById.get(e.from);
@@ -179,12 +210,12 @@ const Scene = memo(function Scene({
             const chain = !e.dynamic && inChain(e.from) && inChain(e.to);
             const rebuild = focus !== null && !e.dynamic && strong(e.from) && strong(e.to);
             const uses = focus !== null && e.to === focus.selectedId;
-            // 선은 배경처럼 조용하게: 기본은 아주 흐린 점선, 걸린 연결만 가는 청록 실선
+            // 선은 배경처럼 조용하게: 기본은 아주 흐린 곡선, 걸린 연결만 가는 청록
             let stroke = e.dynamic ? pal.warning : chain ? pal.accent : pal.textMuted;
             let width = chain ? 1.15 : 1;
             // DYNAMIC 연결도 연쇄 밖이면 조용하게
-            let opacity = e.dynamic ? (inChain(e.from) && inChain(e.to) ? 0.34 : 0.2) : chain ? 0.45 : 0.2;
-            let dash: string | undefined = e.dynamic ? "4 4" : chain ? undefined : "2 4";
+            let opacity = e.dynamic ? (inChain(e.from) && inChain(e.to) ? 0.34 : 0.22) : chain ? 0.42 : 0.18;
+            let dash: string | undefined = e.dynamic ? "4 4" : undefined;
             // 지금 빌드 중인 노드로 들어오는 연결만 흐른다 (점선 모양은 CSS)
             const flow = chain && buildingIds.has(e.to) && matches === null;
             if (flow) {
@@ -207,16 +238,13 @@ const Scene = memo(function Scene({
               } else opacity *= 0.35;
             }
             return (
-              <line
+              <path
                 key={`${e.from}-${e.to}`}
                 className={flow ? "rm-e rm-flow" : "rm-e"}
                 data-from={e.from}
                 data-to={e.to}
                 data-kind={e.dynamic ? "dynamic" : chain ? "chain" : "dep"}
-                x1={a.x}
-                y1={a.y}
-                x2={b.x}
-                y2={b.y}
+                d={curve(a, b)}
                 stroke={stroke}
                 strokeOpacity={opacity}
                 strokeDasharray={dash}
@@ -240,7 +268,7 @@ const Scene = memo(function Scene({
           const quiet = chainShown && !st && !origin && !own; // 지금 연쇄와 상관없는 노드
           const r = quiet ? QUIET_R : n.r;
           const next = st?.order === 1;
-          const color = own ? pal.tone.warning : st?.order !== undefined ? waitColor(st.order) : meta ? pal.tone[meta.tone] : origin ? pal.text : pal.textMuted;
+          const color = own ? pal.tone.warning : st?.order !== undefined ? waitColor(st.order) : meta ? pal.tone[meta.tone] : origin ? pal.origin : pal.textMuted;
           // 한마디: 연쇄에 든 노드는 늘, 상관없는 노드는 올리거나(CSS) 골랐을 때만(영향 수)
           const hasCaption = st !== undefined || origin || own !== undefined || n.rebuildCount > 0;
           const hoverOnly = !st && !origin && !own && !selected;
@@ -295,7 +323,7 @@ const Scene = memo(function Scene({
                 {/* GitLab 빌드: 빛 번짐 없이 고리만 — 돌고 있으면 퍼지는 고리, 러너를 기다리면 점선 고리 */}
                 {own && <circle className={ownRunning ? "rm-pulse" : undefined} r={r + 4} fill="none" stroke={color} strokeWidth={1.25} strokeDasharray={ownRunning ? undefined : "2 3"} />}
                 {failed && <circle r={r + pad} fill="none" stroke={color} strokeWidth={1.2} strokeOpacity={0.85} />}
-                {origin && <circle r={r + pad} fill="none" stroke={pal.text} strokeWidth={1.25} strokeOpacity={0.9} />}
+                {origin && <circle r={r + pad} fill="none" stroke={pal.origin} strokeWidth={1.25} strokeOpacity={0.9} />}
                 {next && <circle r={r + pad - 0.5} fill="none" stroke={color} strokeWidth={1.1} strokeOpacity={0.95} />}
                 <circle className="rm-ring" r={r + pad + (origin || failed || next ? 3.5 : 0)} fill="none" stroke={pal.ring} strokeWidth={1.5} strokeOpacity={selected || matched ? 1 : 0} />
                 <Shape shape={shape} r={r} fill={pal.mapBg} />
@@ -309,6 +337,12 @@ const Scene = memo(function Scene({
                   strokeWidth={1}
                   strokeDasharray={quiet ? "2 2" : undefined}
                 />
+                {n.isolated && g.isolatedRow ? (
+                  // 의존 없음 줄: 이름표를 오른쪽에 한 줄로
+                  <text className="rm-name" x={r + 6} y={4} fontSize={12} fill={pal.textMuted} style={{ pointerEvents: "none" }}>
+                    {n.name}
+                  </text>
+                ) : (
                 <g style={{ pointerEvents: "none", paintOrder: "stroke" }} stroke={pal.mapBg} strokeWidth={2.5} strokeLinejoin="round" textAnchor="middle">
                   <text
                     className="rm-name"
@@ -332,6 +366,7 @@ const Scene = memo(function Scene({
                     </text>
                   )}
                 </g>
+                )}
               </g>
             </g>
           );
@@ -414,6 +449,7 @@ export function RelationMap({
   const key = structureKey(projects);
   const base = useMemo(() => layoutMap(projects), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   // ── 영역 크기 ──
+  const rootRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -429,7 +465,10 @@ export function RelationMap({
   const g = useMemo(
     () => ({
       edges: base.edges,
-      nodes: base.nodes.map((n) => ({ ...n, x: n.x * stretch })),
+      // 의존 없음 줄은 이름이 옆에 붙어 있으므로 벌리지 않는다
+      nodes: base.nodes.map((n) => (n.isolated && base.isolatedRow ? n : { ...n, x: n.x * stretch })),
+      columns: base.columns.map((c) => ({ ...c, x: c.x * stretch })),
+      isolatedRow: base.isolatedRow,
       bounds: { ...base.bounds, minX: base.bounds.minX * stretch, maxX: base.bounds.maxX * stretch },
     }),
     [base, stretch],
@@ -577,7 +616,7 @@ export function RelationMap({
       setFull(null);
       return;
     }
-    const el = boxRef.current;
+    const el = rootRef.current;
     auto.current = true;
     try {
       const p = el?.requestFullscreen?.();
@@ -609,11 +648,8 @@ export function RelationMap({
 
   const chainShown = states.size > 0 || origins.size > 0;
 
-  const small = "11px";
-  const chip: CSSProperties = { display: "inline-flex", alignItems: "center", gap: "4px", fontSize: small, whiteSpace: "nowrap", color: c.textMuted };
+  const chip: CSSProperties = { display: "inline-flex", alignItems: "center", gap: "5px", fontSize: theme.fontSize.sm, whiteSpace: "nowrap", color: c.textSecondary };
   const overlay: CSSProperties = { position: "absolute", zIndex: 2, color: c.text, fontSize: theme.fontSize.base };
-  const boxBg: CSSProperties = { background: mix(c.surface, 80, "transparent"), border: `1px solid ${mix(c.border, 55, "transparent")}`, borderRadius: theme.radius.md };
-  const mapButton: CSSProperties = { ...boxBg, padding: "4px 10px", color: c.textMuted, fontFamily: theme.fontFamily, fontSize: small, cursor: "pointer" };
   const sample = (shape: NodeShape, fill: string, extra: Omit<React.SVGProps<SVGElement>, "r"> = {}) => (
     <svg width="12" height="12" viewBox="-7 -7 14 14" aria-hidden>
       <Shape shape={shape} r={shape === "diamond" ? 4.6 : 5.2} fill={fill} {...extra} />
@@ -621,15 +657,18 @@ export function RelationMap({
   );
   const line = (stroke: string, opacity: number, dash?: string) => (
     <svg width="22" height="8" aria-hidden>
-      <line x1="0" y1="4" x2="22" y2="4" stroke={stroke} strokeOpacity={opacity} strokeWidth="1.25" strokeDasharray={dash} />
+      <line x1="0" y1="4" x2="22" y2="4" stroke={stroke} strokeOpacity={opacity} strokeWidth="1.5" strokeDasharray={dash} />
     </svg>
   );
   const legendItem: CSSProperties = { display: "inline-flex", alignItems: "center", gap: "5px", whiteSpace: "nowrap" };
+  const legendRow: CSSProperties = { display: "flex", alignItems: "center", gap: "4px 14px", flexWrap: "wrap", minWidth: 0 };
+  const legendKey: CSSProperties = { flex: "0 0 28px", color: c.textMuted };
   const legendStatuses = JOB_LEGEND_ORDER.filter((st) => counts[st]);
+  const band: CSSProperties = { flexShrink: 0, display: "flex", alignItems: "center", background: c.surface, minWidth: 0 };
 
   return (
     <div
-      ref={boxRef}
+      ref={rootRef}
       data-guide="runs-map"
       style={{
         position: full === "cover" ? "fixed" : "relative",
@@ -640,139 +679,145 @@ export function RelationMap({
         flex: embedded && !full ? "1 1 0" : undefined,
         minWidth: 0,
         flexShrink: embedded ? undefined : 0,
+        display: "flex",
+        flexDirection: "column",
         overflow: "hidden",
-        // 가운데만 아주 살짝 밝게 — 깊이만 준다
-        background: `radial-gradient(ellipse 70% 65% at 50% 46%, ${mix(mapBg, 90, isDarkMode ? c.surface : c.surface)} 0%, ${mapBg} 100%)`,
-        borderRadius: full || embedded ? 0 : theme.radius.lg,
+        background: c.surface,
         fontFamily: theme.fontFamily,
       }}
     >
-      <svg
-        ref={svgRef}
-        className="rm-svg"
-        role="group"
-        aria-label="의존 관계 맵"
-        width="100%"
-        height="100%"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onClick={() => {
-          if (!draggedRef.current) select(null);
-        }}
-        onDoubleClick={fit}
-        style={{ display: "block", touchAction: "none", userSelect: "none", "--rm-focus": c.primary, "--rm-text": c.text } as CSSProperties}
-      >
-        <style>{STYLE}</style>
-        <Scene g={g} states={states} builds={builds} origins={origins} focus={focus} matches={matches} pal={pal} viewG={viewG} draggedRef={draggedRef} onSelect={select} />
-      </svg>
-
-      {/* 왼쪽 위: 무엇을 보고 있는지 */}
-      {header && <div style={{ ...overlay, top: "10px", left: "14px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", maxWidth: "56%" }}>{header}</div>}
-
-      {/* 오른쪽 위: 요약 숫자 · 찾기 */}
-      <div style={{ ...overlay, top: "10px", right: "12px", display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", maxWidth: "42%" }}>
-        <span aria-label="상태별 수" style={{ display: "inline-flex", gap: "10px", flexWrap: "wrap", justifyContent: "flex-end" }}>
+      {/* 위 도구 줄: 상태별 수 · 찾기 · 맞춤 · 전체 화면 (맵 위에 겹치지 않는다) */}
+      <div style={{ ...band, height: "56px", gap: "12px", padding: "0 16px", borderBottom: `1px solid ${c.border}` }}>
+        <span aria-label="상태별 수" style={{ display: "inline-flex", gap: "12px", flexWrap: "nowrap", minWidth: 0, overflow: "hidden" }}>
           {legendStatuses.map((s) => (
             <span key={s} style={chip}>
-              <span aria-hidden style={{ width: "7px", height: "7px", borderRadius: "50%", background: s === JobStatus.WAITING ? pal.wait[1] : toneColor[JOB_STATUS[s].tone] }} />
-              {JOB_STATUS[s].label} <b style={{ fontWeight: 700, color: c.text }}>{counts[s]}</b>
+              <span aria-hidden style={{ width: "8px", height: "8px", borderRadius: "50%", background: s === JobStatus.WAITING ? pal.wait[1] : toneColor[JOB_STATUS[s].tone] }} />
+              {JOB_STATUS[s].label} <b style={{ fontWeight: 600, color: c.text }}>{counts[s]}</b>
             </span>
           ))}
           {ownCount > 0 && (
             <span style={chip} title={OWN_BUILD.hint}>
-              <span aria-hidden style={{ width: "7px", height: "7px", borderRadius: "50%", boxSizing: "border-box", border: `1.5px solid ${toneColor.warning}` }} />
-              {OWN_BUILD.title} <b style={{ fontWeight: 700, color: c.text }}>{ownCount}</b>
+              <span aria-hidden style={{ width: "8px", height: "8px", borderRadius: "50%", boxSizing: "border-box", border: `1.5px solid ${toneColor.warning}` }} />
+              {OWN_BUILD.title} <b style={{ fontWeight: 600, color: c.text }}>{ownCount}</b>
             </span>
           )}
+          {legendStatuses.length === 0 && ownCount === 0 && <span style={{ ...chip, color: c.textMuted }}>칠할 연쇄 없음</span>}
         </span>
+        <span style={{ flex: 1 }} />
         {tools}
+        <Button type="button" variant="ghost" size="sm" onClick={fit} title="전체가 보이게 맞춤 (맵을 두 번 눌러도 됩니다)">
+          맞춤
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={toggleFull} aria-pressed={full !== null} title={full ? "전체 화면 나가기 (Esc)" : "맵을 화면 전체로"}>
+          {full ? "전체 화면 나가기" : "전체 화면"}
+        </Button>
       </div>
 
-      {/* 오른쪽: 고른 프로젝트 정보 — 맵을 밀어내지 않고 위에 뜬다 */}
-      {panelOpen && (
-        <div style={{ ...overlay, top: "44px", right: "12px", bottom: "48px", width: `min(${PANEL_W - 16}px, calc(100% - 24px))`, display: "flex", flexDirection: "column" }}>{panel}</div>
-      )}
-
-      {/* 왼쪽 아래: 범례 — 색은 지금 보는 연쇄에 실제로 있는 상태만 */}
       <div
-        aria-label="범례"
-        style={{ ...overlay, ...boxBg, left: "12px", bottom: "12px", maxWidth: panelOpen && W >= PANEL_W * 2 ? `calc(100% - ${PANEL_W + 24}px)` : "calc(100% - 170px)", fontSize: small, color: c.textMuted, padding: "6px 10px", display: "flex", flexDirection: "column", gap: "4px" }}
+        ref={boxRef}
+        style={{
+          position: "relative",
+          flex: "1 1 0",
+          minHeight: 0,
+          overflow: "hidden",
+          background: mapBg,
+        }}
       >
-        {chainShown && (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px" }}>
-            {legendStatuses.map((s) =>
-              s === JobStatus.WAITING ? (
-                <span key={s} style={legendItem} title="대기 순번이 앞일수록(곧 돌 차례일수록) 선명합니다">
-                  <span aria-hidden style={{ display: "inline-flex", borderRadius: "3px", overflow: "hidden" }}>
-                    {pal.wait.map((w) => (
-                      <span key={w} style={{ width: "8px", height: "8px", background: w }} />
-                    ))}
-                  </span>
-                  대기 · 선명할수록 먼저
-                </span>
-              ) : (
-                <span key={s} style={legendItem}>
-                  {sample("circle", toneColor[JOB_STATUS[s].tone])}
-                  {JOB_STATUS[s].label}
-                </span>
-              ),
-            )}
-            {origins.size > 0 && (
-              <span style={legendItem}>
-                <svg width="12" height="12" viewBox="-7 -7 14 14" aria-hidden>
-                  <circle r="3" fill={c.text} />
-                  <circle r="6" fill="none" stroke={c.text} strokeWidth="1.2" />
-                </svg>
-                릴리스(원인)
-              </span>
-            )}
-            <span style={legendItem}>{sample("circle", c.textMuted, { fillOpacity: 0.16, stroke: c.textMuted, strokeDasharray: "2 2" })}해당 없음</span>
-            <span style={legendItem}>{line(accent, 0.8)}이 연쇄에 걸린 연결</span>
-          </div>
+        <svg
+          ref={svgRef}
+          className="rm-svg"
+          role="group"
+          aria-label="의존 관계 맵"
+          width="100%"
+          height="100%"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onClick={() => {
+            if (!draggedRef.current) select(null);
+          }}
+          onDoubleClick={fit}
+          style={{ display: "block", touchAction: "none", userSelect: "none", "--rm-focus": c.primary, "--rm-text": c.text } as CSSProperties}
+        >
+          <style>{STYLE}</style>
+          <Scene g={g} states={states} builds={builds} origins={origins} focus={focus} matches={matches} pal={pal} viewG={viewG} draggedRef={draggedRef} onSelect={select} />
+        </svg>
+
+        {/* 왼쪽 위: 불러오는 중 · 오류 · 검색 결과 */}
+        {header && <div style={{ ...overlay, top: "10px", left: "14px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", maxWidth: "56%" }}>{header}</div>}
+
+        {/* 오른쪽: 연쇄 요약 · 프로젝트 정보 — 맵을 밀어내지 않고 위에 떠 있다 */}
+        {panelOpen && (
+          <div style={{ ...overlay, top: "12px", right: "12px", bottom: "12px", width: `min(${PANEL_W - 12}px, calc(100% - 24px))`, display: "flex", flexDirection: "column" }}>{panel}</div>
         )}
-        {ownCount > 0 && (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px" }}>
+      </div>
+
+      {/* 아래 범례 띠 — 상태(지금 보는 연쇄에 있는 것만) · 모양 · 선 */}
+      <div aria-label="범례" style={{ ...band, flexDirection: "column", alignItems: "stretch", gap: "4px", padding: "9px 16px 10px", borderTop: `1px solid ${c.border}`, fontSize: "11.5px", color: c.textSecondary }}>
+        <div style={legendRow}>
+          <span style={legendKey}>상태</span>
+          {chainShown ? (
+            <>
+              {legendStatuses.map((s) =>
+                s === JobStatus.WAITING ? (
+                  <span key={s} style={legendItem} title="대기 순번이 앞일수록(곧 돌 차례일수록) 진합니다">
+                    <span aria-hidden style={{ display: "inline-flex", borderRadius: "2px", overflow: "hidden" }}>
+                      {pal.wait.map((w) => (
+                        <span key={w} style={{ width: "7px", height: "8px", background: w }} />
+                      ))}
+                    </span>
+                    대기 · 진할수록 곧 차례
+                  </span>
+                ) : (
+                  <span key={s} style={legendItem}>
+                    {sample("circle", toneColor[JOB_STATUS[s].tone])}
+                    {JOB_STATUS[s].label}
+                  </span>
+                ),
+              )}
+              {origins.size > 0 && (
+                <span style={legendItem}>
+                  <svg width="12" height="12" viewBox="-7 -7 14 14" aria-hidden>
+                    <circle r="3" fill={c.text} />
+                    <circle r="6" fill="none" stroke={c.text} strokeWidth="1.2" />
+                  </svg>
+                  원인(릴리스)
+                </span>
+              )}
+              <span style={legendItem}>{sample("circle", c.textMuted, { fillOpacity: 0.16, stroke: c.textMuted, strokeDasharray: "2 2" })}이 연쇄와 상관없음</span>
+            </>
+          ) : (
+            <span style={{ color: c.textMuted }}>칠할 연쇄가 없어 모두 회색입니다</span>
+          )}
+          {ownCount > 0 && (
             <span style={legendItem} title={OWN_BUILD.hint}>
               <svg width="14" height="12" viewBox="-8 -7 16 14" aria-hidden>
                 <circle r="3.2" fill={toneColor.warning} />
                 <circle r="6" fill="none" stroke={toneColor.warning} strokeWidth="1.1" strokeOpacity="0.7" />
               </svg>
-              {OWN_BUILD.title} 중 (연쇄 빌드 아님 · 이름 아래에 브랜치)
+              {OWN_BUILD.title} 중 (연쇄 빌드 아님)
             </span>
-          </div>
-        )}
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "3px 12px" }}>
+          )}
+        </div>
+        <div style={legendRow}>
+          <span style={legendKey}>모양</span>
           {[1, 2, 3].map((t) => (
             <span key={t} style={legendItem}>
               {sample(PROJECT_TYPE_SHAPE[t].shape, c.textMuted)}
               {PROJECT_TYPE[t].label}
             </span>
           ))}
-          <span style={legendItem} title="릴리스되면 다시 빌드되는 프로젝트가 많을수록 큽니다">
-            <svg width="18" height="12" viewBox="-9 -7 18 14" aria-hidden>
-              <circle cx="-5.5" r="2.2" fill={c.textMuted} />
-              <circle cx="3" r="5" fill={c.textMuted} />
-            </svg>
-            클수록 영향 큼
-          </span>
-          <span style={legendItem}>{line(c.textMuted, 0.6, "2 4")}의존</span>
+          <span style={{ ...legendItem, color: c.textMuted }}>· 클수록 다시 빌드되는 수가 많음</span>
+        </div>
+        <div style={legendRow}>
+          <span style={legendKey}>선</span>
+          <span style={legendItem}>{line(c.textMuted, 0.5)}의존 (왼쪽 → 오른쪽으로 씀)</span>
+          <span style={legendItem}>{line(accent, 0.85)}이 연쇄에 걸린 연결</span>
           <span style={legendItem} title="의존 대상이 DYNAMIC — 이 연결로는 자동으로 다시 빌드되지 않습니다">
-            {line(c.warning, 0.8, "4 4")}DYNAMIC 연결 (자동 재빌드 안 됨)
+            {line(c.warning, 0.85, "4 4")}DYNAMIC 연결 (자동 재빌드 안 됨)
           </span>
         </div>
-      </div>
-
-      {/* 오른쪽 아래: 맞춤 · 전체 화면 */}
-      <div style={{ ...overlay, right: "12px", bottom: "12px", display: "flex", gap: "6px" }}>
-        <button type="button" onClick={fit} title="전체가 보이게 맞춤 (맵을 두 번 눌러도 됩니다)" style={mapButton}>
-          맞춤
-        </button>
-        <button type="button" onClick={toggleFull} aria-pressed={full !== null} title={full ? "전체 화면 나가기 (Esc)" : "맵을 화면 전체로"} style={mapButton}>
-          <span aria-hidden>⛶ </span>
-          {full ? "나가기" : "Full"}
-        </button>
       </div>
     </div>
   );

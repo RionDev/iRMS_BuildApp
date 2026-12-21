@@ -9,7 +9,12 @@ export function parseKst(s: string | null | undefined): number | null {
   return Number.isNaN(t) ? null : t;
 }
 
-/** 'YYYY-MM-DD HH:MM:SS' → 'MM-DD HH:MM' (표에서 짧게) */
+/** 'YYYY-MM-DD HH:MM:SS' → 'YYYY-MM-DD HH:MM' (기록 · 마지막 변경처럼 해가 바뀌어도 읽혀야 하는 곳) */
+export function fullTime(s: string | null | undefined): string {
+  return s ? s.slice(0, 16) : "-";
+}
+
+/** 'YYYY-MM-DD HH:MM:SS' → 'MM-DD HH:MM' (좁은 칸에서 짧게) */
 export function shortTime(s: string | null | undefined): string {
   return s ? s.slice(5, 16) : "-";
 }

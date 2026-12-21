@@ -1,3 +1,5 @@
+import { Button } from "@common/components/Button";
+import { Icon } from "@common/components/Icon";
 import { SearchInput } from "@common/components/SearchInput";
 import { useThemeStore } from "@common/stores/themeStore";
 import { useMemo, type CSSProperties, type KeyboardEvent } from "react";
@@ -5,7 +7,7 @@ import { mapPalette, statusColor } from "../components/mapColors";
 import { JOB_STATUS, RUN_STATE } from "../constants";
 import type { CurrentRuns, Run, RunCounts } from "../types/build";
 import { canExpand, countSegments, countsShort, isActive, runSpan, runState } from "../utils/runs";
-import { shortTime } from "../utils/time";
+import { fullTime } from "../utils/time";
 
 const mix = (a: string, pct: number, b: string) => `color-mix(in srgb, ${a} ${pct}%, ${b})`;
 
@@ -125,18 +127,6 @@ export function HistoryRail({
   const nowText = current === null ? "불러오는 중..." : active ? `${originNames.length > 0 ? `${originNames.join(", ")} 릴리스` : "연쇄 빌드"} 진행 중` : "진행 중인 연쇄 빌드 없음";
   const nowCounts: RunCounts | null =
     current && active ? { waiting: current.waiting.length, building: current.building ? 1 : 0, success: 0, failed: 0, skipped: 0, dropped: 0, cancelled: 0 } : null;
-  const pagerButton = (enabled: boolean): CSSProperties => ({
-    border: `1px solid ${line}`,
-    background: "transparent",
-    color: enabled ? c.text : c.textMuted,
-    borderRadius: theme.radius.sm,
-    padding: "2px 9px",
-    fontFamily: theme.fontFamily,
-    fontSize: theme.fontSize.sm,
-    cursor: enabled ? "pointer" : "default",
-    opacity: enabled ? 1 : 0.5,
-  });
-
   const pager = (
     <>
       <span style={{ ...muted, ...num, whiteSpace: "nowrap" }}>
@@ -144,12 +134,12 @@ export function HistoryRail({
         {total !== null && ` · 총 ${total}${totalCapped ? "+" : ""}건`}
       </span>
       <span style={{ display: "inline-flex", gap: "4px" }}>
-        <button type="button" onClick={onPrev} disabled={!hasPrev || loading} style={pagerButton(hasPrev && !loading)}>
+        <Button type="button" variant="ghost" size="sm" icon="left" onClick={onPrev} disabled={!hasPrev || loading}>
           이전
-        </button>
-        <button type="button" onClick={onNext} disabled={!hasNext || loading} style={pagerButton(hasNext && !loading)}>
-          다음
-        </button>
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onNext} disabled={!hasNext || loading}>
+          다음 <Icon name="right" size={14} stroke={2} />
+        </Button>
       </span>
     </>
   );
@@ -161,7 +151,7 @@ export function HistoryRail({
       style={{
         display: "flex",
         flexDirection: "column",
-        width: horizontal ? "100%" : "264px",
+        width: horizontal ? "100%" : "288px",
         flexShrink: 0,
         minHeight: 0,
         borderRight: horizontal ? "none" : `1px solid ${line}`,
@@ -170,7 +160,7 @@ export function HistoryRail({
         fontFamily: theme.fontFamily,
       }}
     >
-      <div style={{ display: "flex", gap: "8px", alignItems: "center", padding: "10px 12px 8px 14px", flexShrink: 0 }}>
+      <div style={{ display: "flex", gap: "8px", alignItems: "center", height: "56px", boxSizing: "border-box", padding: "0 12px 0 16px", borderBottom: `1px solid ${line}`, flexShrink: 0 }}>
         <b style={{ fontSize: theme.fontSize.base, fontWeight: 700 }}>기록</b>
         <SearchInput
           aria-label="원인 프로젝트"
@@ -181,7 +171,7 @@ export function HistoryRail({
             if (e.key === "Enter") onApplyName();
           }}
           onBlur={onApplyName}
-          style={{ flex: 1, minWidth: 0, width: horizontal ? "160px" : undefined, maxWidth: horizontal ? "200px" : undefined, padding: "3px 8px", fontSize: theme.fontSize.sm }}
+          style={{ flex: 1, minWidth: 0, width: horizontal ? "160px" : undefined, maxWidth: horizontal ? "200px" : undefined }}
         />
         <label htmlFor="runs-failed" style={{ display: "inline-flex", gap: "4px", alignItems: "center", fontSize: theme.fontSize.sm, whiteSpace: "nowrap", cursor: "pointer" }}>
           <input id="runs-failed" type="checkbox" checked={failedOnly} onChange={(e) => onFailedOnly(e.target.checked)} style={{ margin: 0 }} />
@@ -245,7 +235,7 @@ export function HistoryRail({
                   <span style={row}>
                     <span style={name}>{r.project_name}</span>
                     <span style={{ ...muted, whiteSpace: "nowrap" }}>{state.label}</span>
-                    <span style={{ ...muted, ...num, marginLeft: "auto", whiteSpace: "nowrap" }}>{shortTime(r.created_at)}</span>
+                    <span style={{ ...muted, ...num, marginLeft: "auto", whiteSpace: "nowrap" }}>{fullTime(r.created_at)}</span>
                   </span>
                 </button>
               </li>
@@ -256,7 +246,7 @@ export function HistoryRail({
                 <span style={row}>
                   <span style={name}>{r.project_name}</span>
                   {r.ref && <span style={{ color: c.textMuted, fontSize: theme.fontSize.xs, fontFamily: "ui-monospace, Menlo, Consolas, monospace", whiteSpace: "nowrap" }}>{r.ref}</span>}
-                  <span style={{ ...muted, ...num, marginLeft: "auto", whiteSpace: "nowrap" }}>{shortTime(r.created_at)}</span>
+                  <span style={{ ...muted, ...num, marginLeft: "auto", whiteSpace: "nowrap" }}>{fullTime(r.created_at)}</span>
                 </span>
                 <span style={{ ...row, alignItems: "center" }}>
                   <ResultBar counts={r.counts} />
@@ -285,7 +275,7 @@ export function HistoryRail({
       </ul>
 
       {!horizontal && (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "7px 12px 8px 14px", borderTop: `1px solid ${line}`, flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "6px 8px 6px 16px", borderTop: `1px solid ${line}`, flexShrink: 0 }}>
           {pager}
         </div>
       )}

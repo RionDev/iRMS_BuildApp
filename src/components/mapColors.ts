@@ -14,6 +14,8 @@ export interface Palette {
   wait: string[];
   /** 연쇄에 든 노드의 둘째 줄 글씨 */
   caption: string;
+  /** 원인(릴리스한 프로젝트) 노드 — 어두운 바탕에서는 흰색이 너무 튀어 한 톤 낮춘다 */
+  origin: string;
   text: string;
   textMuted: string;
   warning: string;
@@ -36,6 +38,7 @@ export function mapPalette(c: Theme["colors"], isDarkMode: boolean): Palette {
       ? [mix(c.primaryHover, 62, c.text), c.primaryHover, mix(c.primaryHover, 76, c.pageBackground), mix(c.primaryHover, 58, c.pageBackground), mix(c.primaryHover, 44, c.pageBackground)]
       : [c.primaryHover, c.primary, mix(c.primary, 74, c.pageBackground), mix(c.primary, 56, c.pageBackground), mix(c.primary, 42, c.pageBackground)],
     caption: mix(c.text, isDarkMode ? 45 : 55, c.textMuted),
+    origin: isDarkMode ? mix(c.text, 72, c.textMuted) : c.text,
     text: c.text,
     textMuted: c.textMuted,
     warning: c.warning,

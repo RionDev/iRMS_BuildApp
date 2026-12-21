@@ -102,9 +102,11 @@ describe("연쇄 빌드 — 상태", () => {
       current({ control: { mode: 2, reason: "러너 점검", changed_by: "전상연", changed_at: "2026-12-08 09:30:00" } }),
     );
     renderPage();
-    expect(await screen.findByText("러너 점검")).toBeInTheDocument();
+    expect(await screen.findByText(/러너 점검/)).toBeInTheDocument();
     expect(screen.getByText("전상연")).toBeInTheDocument();
-    expect(screen.getByText(/2026-12-08 09:30:00/)).toBeInTheDocument();
+    expect(screen.getByText(/2026-12-08 09:30/)).toBeInTheDocument();
+    // 일시중지면 상태 줄 아래 색 띠로 영향을 알린다
+    expect(screen.getByText(/일시중지 중 — 새 릴리스는 대기열에 쌓이고/)).toBeInTheDocument();
     // 일시중지 상태 → 바꿀 수 있는 것은 다시 켜기 · 정지
     expect(screen.getByRole("button", { name: "다시 켜기" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "정지" })).toBeInTheDocument();
@@ -114,7 +116,7 @@ describe("연쇄 빌드 — 상태", () => {
   it("control 권한이 없으면 바꾸는 버튼이 없다", async () => {
     features.keys = ["view"];
     renderPage();
-    await screen.findByText("처음 값");
+    await screen.findByText(/처음 값/);
     expect(screen.queryByRole("button", { name: "일시중지" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "정지" })).not.toBeInTheDocument();
   });
@@ -354,12 +356,24 @@ describe("연쇄 빌드 — 관계 맵", () => {
     expect(view.querySelectorAll(".rm-hi").length).toBe(0);
   });
 
-  it("Full 은 전체 화면을 못 쓰면 화면을 덮는 레이어로 대신하고 Esc 로 나간다", async () => {
+  it("단계 배치: 칸 머리(바탕 · 1단계 …)를 그리고, 범례는 맵 아래 띠에 있다", async () => {
     renderPage();
     await node("base");
-    const map = screen.getByRole("group", { name: "의존 관계 맵" }).parentElement!;
+    const map = screen.getByRole("group", { name: "의존 관계 맵" });
+    expect(map.querySelector("text")?.textContent).toBe("바탕");
+    expect(screen.getByText("1단계")).toBeInTheDocument();
+    expect(map.querySelector("path.rm-e")).not.toBeNull();
+    const legend = screen.getByLabelText("범례");
+    expect(legend).toHaveTextContent("모양");
+    expect(legend).toHaveTextContent("DYNAMIC 연결 (자동 재빌드 안 됨)");
+  });
+
+  it("전체 화면은 Fullscreen 을 못 쓰면 화면을 덮는 레이어로 대신하고 Esc 로 나간다", async () => {
+    renderPage();
+    await node("base");
+    const map = screen.getByRole("group", { name: "의존 관계 맵" }).closest<HTMLElement>("[data-guide='runs-map']")!;
     expect(map.style.position).toBe("relative");
-    fireEvent.click(screen.getByRole("button", { name: /Full/ }));
+    fireEvent.click(screen.getByRole("button", { name: "전체 화면" }));
     await waitFor(() => expect(map.style.position).toBe("fixed"));
     expect(screen.getByRole("button", { name: /나가기/ })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });

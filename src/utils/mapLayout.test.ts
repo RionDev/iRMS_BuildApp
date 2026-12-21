@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildEdges, fitView, layoutMap, nodeBox, nodeRadius, reduceEdges, structureKey, zoomAt, ZOOM_MAX, ZOOM_MIN, type MapInput } from "./forceLayout";
+import { buildEdges, fitView, isolatedBox, layoutMap, nodeBox, nodeRadius, reduceEdges, structureKey, zoomAt, ZOOM_MAX, ZOOM_MIN, type MapInput } from "./mapLayout";
 
 const p = (id: number, name: string, deps: number[] = [], type = 1, rebuild = 0): MapInput => ({
   project_id: id,
@@ -22,8 +22,9 @@ function rules(): MapInput[] {
   return items;
 }
 
-describe("layoutMap — 힘 기반 배치", () => {
+describe("layoutMap — 단계 배치", () => {
   const g = layoutMap(rules());
+  const node = (name: string) => g.nodes.find((n) => n.name === name)!;
 
   it("모든 프로젝트에 유한한 좌표가 있다", () => {
     expect(g.nodes).toHaveLength(rules().length);
@@ -36,7 +37,7 @@ describe("layoutMap — 힘 기반 배치", () => {
   });
 
   it("노드(원 + 이름표)끼리 겹치지 않는다", () => {
-    const boxes = g.nodes.map((n) => ({ n, b: nodeBox(n) }));
+    const boxes = g.nodes.map((n) => ({ n, b: n.isolated ? isolatedBox(n) : nodeBox(n) }));
     for (let i = 0; i < boxes.length; i += 1) {
       for (let j = i + 1; j < boxes.length; j += 1) {
         const a = boxes[i].b;
@@ -53,38 +54,30 @@ describe("layoutMap — 힘 기반 배치", () => {
     expect(flat(layoutMap(rules().reverse()))).toEqual(flat(g));
   });
 
-  it("아무와도 안 이어진 노드는 바깥쪽 둘레에", () => {
-    const dist = (n: { x: number; y: number }) => Math.hypot(n.x / 1.6, n.y);
+  it("의존 깊이대로 칸을 세운다: 바탕 → 1단계 → 2단계 … 오른쪽으로", () => {
+    expect(node("base").x).toBe(node("zlib").x); // 둘 다 아무것도 안 씀 → 바탕 칸
+    expect(node("base").x).toBeLessThan(node("isalens").x);
+    expect(node("isalens").x).toBeLessThan(node("execlens").x);
+    expect(node("execlens").x).toBeLessThan(node("avkit").x);
+    expect(g.columns.map((c) => c.label).slice(0, 3)).toEqual(["바탕", "1단계", "2단계"]);
+    expect(g.columns[0].x).toBe(node("base").x);
+  });
+
+  it("아무와도 안 이어진 노드는 맨 아래 '의존 없음' 줄에", () => {
     const linked = g.nodes.filter((n) => !n.isolated);
     const alone = g.nodes.filter((n) => n.isolated);
     expect(alone.map((n) => n.name)).toContain("oldlib");
     expect(alone).toHaveLength(10);
-    const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
-    expect(Math.min(...alone.map(dist))).toBeGreaterThan(median(linked.map(dist)));
+    expect(g.isolatedRow).not.toBeNull();
+    const lowest = Math.max(...linked.map((n) => n.y));
+    for (const n of alone) expect(n.y).toBeGreaterThan(lowest);
+    expect(Math.min(...alone.map((n) => n.y))).toBeGreaterThan(g.isolatedRow!.y);
   });
 
-  it("의존 흐름: 아무것도 안 쓰는 프로젝트가 왼쪽, 맨 위에서 쓰는 프로젝트가 오른쪽 (줄은 세우지 않는다)", () => {
-    const x = (name: string) => g.nodes.find((n) => n.name === name)!.x;
-    const tops = g.nodes.filter((n) => n.name.startsWith("ixtemod"));
-    const avgTop = tops.reduce((s, n) => s + n.x, 0) / tops.length;
-    expect(x("base")).toBeLessThan(x("isalens"));
-    expect(x("isalens")).toBeLessThan(x("execlens"));
-    expect(x("execlens")).toBeLessThan(avgTop);
-    // 같은 깊이라고 같은 x 에 서지 않는다
-    expect(new Set(tops.map((n) => Math.round(n.x / 4))).size).toBeGreaterThan(tops.length * 0.6);
-  });
-
-  it("줄 서 있지 않다 — 같은 x · 같은 y 에 몰리지 않는다", () => {
-    const linked = g.nodes.filter((n) => !n.isolated);
-    const xs = new Set(linked.map((n) => Math.round(n.x / 4)));
-    const ys = new Set(linked.map((n) => Math.round(n.y / 4)));
-    expect(xs.size).toBeGreaterThan(linked.length * 0.6);
-    expect(ys.size).toBeGreaterThan(linked.length * 0.6);
-  });
-
-  it("빈 룰 · 하나뿐인 룰", () => {
-    expect(layoutMap([])).toMatchObject({ nodes: [], edges: [] });
+  it("빈 룰 · 하나뿐인 룰 · 이어진 것 없는 룰", () => {
+    expect(layoutMap([])).toMatchObject({ nodes: [], edges: [], columns: [], isolatedRow: null });
     expect(layoutMap([p(1, "a")]).nodes).toHaveLength(1);
+    expect(layoutMap([p(1, "a"), p(2, "b")]).isolatedRow).toBeNull();
   });
 });
 
